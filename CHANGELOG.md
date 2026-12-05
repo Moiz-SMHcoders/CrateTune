@@ -15,11 +15,11 @@ versions follow [SemVer](https://semver.org/).
   song that is playing with the Dynamic theme, the same way Android does it (HCT colour
   space, Material Color Utilities). Without an accent it starts from ArchiveTune's
   coral. Shapes are rounder: pill buttons, chips, search field and navigation, 10 px
-  covers in lists and 12 px in tiles, 24 px cards, 32 px dialogs. Text follows the Material
-  type scale, and cards have no shadows. The sidebar gets pill-shaped highlights, and
-  the icon rail becomes a Material navigation rail (a pill behind the icon, its label
-  underneath). Switches are Material switches. Light and dark, Pure black and the
-  contrast setting all work with it.
+  covers in lists and 12 px in tiles, 24 px cards, 32 px dialogs. Text follows the
+  Material type scale, and cards have no shadows. The sidebar gets pill-shaped
+  highlights, and the icon rail becomes a Material navigation rail (a pill behind the
+  icon, its label underneath). Switches are Material switches. Light and dark, Pure
+  black and the contrast setting all work with it.
 
 ### Changed
 
