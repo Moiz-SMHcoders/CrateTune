@@ -5,6 +5,7 @@
 //! sound presets (speed, pitch, reverb and EQ together). State and methods for
 //! the newer parts are in `sound.rs`.
 
+use crate::components::switch::Switch;
 use std::rc::Rc;
 
 use gpui::{
@@ -16,7 +17,6 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     slider::{Slider, SliderState},
-    switch::Switch,
     tag::Tag,
     v_flex,
 };

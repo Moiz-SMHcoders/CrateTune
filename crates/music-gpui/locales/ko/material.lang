@@ -1,0 +1,5 @@
+# The Material 3 style (Settings → Appearance → Theme → Style).
+settings.appearance.style = 스타일
+settings.appearance.style_note = {app} 고유의 모양 또는 Android 같은 Material 3: 강조 색상이나 아트워크에서 가져온 색상(Material You), 더 둥근 모양, Material 글꼴과 컨트롤.
+look.ui_style.cratetune = {app}
+look.ui_style.material = Material 3

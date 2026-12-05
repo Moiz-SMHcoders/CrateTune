@@ -42,6 +42,11 @@ url = "2.5"
 # `music-core`'s and GPUI's log records into the in-app log (`logs.rs`; already in the graph).
 log = { version = "0.4", features = ["std"] }
 
+# Material 3 style (Appearance → Style): the Material Color Utilities' HCT colour space
+# and dynamic schemes, as ArchiveTune gets them through MaterialKolor. MIT OR Apache-2.0;
+# no dependencies with the default features (`quantize` is off).
+material-colors = "=0.5.0"
+
 [target.'cfg(unix)'.dependencies]
 # The in-app log: stderr through a pipe (`logs.rs`; already in GPUI's graph).
 libc = "0.2"

@@ -15,6 +15,7 @@
 //! check reports parts outside the window or overlapping each other. Off, it
 //! costs one thread-local read per part.
 
+use crate::components::switch::Switch;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -30,7 +31,6 @@ use gpui_component::{
     h_flex,
     menu::{DropdownMenu as _, PopupMenuItem},
     slider::Slider,
-    switch::Switch,
     v_flex,
 };
 use music_core::Track;

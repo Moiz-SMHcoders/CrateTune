@@ -17,6 +17,7 @@
 //! Module state is music-core's `modules/registry.json`, not `settings.json`;
 //! secret settings go to the keychain.
 
+use crate::components::switch::Switch;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,7 +32,6 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputState},
-    switch::Switch,
     tag::Tag,
     v_flex,
 };

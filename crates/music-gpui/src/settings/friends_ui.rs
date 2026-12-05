@@ -2,6 +2,7 @@
 //! the switch, your name, sharing and the private session, your groups (create,
 //! invite with a code / link / QR code, join, leave, remove), and the recovery phrase.
 
+use crate::components::switch::Switch;
 use gpui::{
     AnyElement, AppContext as _, ClipboardItem, Context, Entity, FontWeight, IntoElement as _,
     ParentElement as _, SharedString, Styled as _, Subscription, Window, div,
@@ -12,7 +13,6 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
-    switch::Switch,
     tag::Tag,
     v_flex,
 };

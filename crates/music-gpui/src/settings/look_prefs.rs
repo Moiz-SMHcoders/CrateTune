@@ -34,6 +34,16 @@ choice_enum! {
 }
 
 choice_enum! {
+    /// The look of the whole app (Appearance → Theme → Style): CrateTune's own,
+    /// or Material 3 as ArchiveTune draws it (`m3.rs`).
+    UiStyle {
+        #[default]
+        CrateTune = "cratetune" => "look.ui_style.cratetune",
+        Material = "material" => "look.ui_style.material",
+    }
+}
+
+choice_enum! {
     /// The animations switch.
     MotionPref {
         /// Full, or Reduced when the OS asks for reduced motion.

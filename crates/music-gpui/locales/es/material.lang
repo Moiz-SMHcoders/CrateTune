@@ -1,0 +1,5 @@
+# The Material 3 style (Settings → Appearance → Theme → Style).
+settings.appearance.style = Estilo
+settings.appearance.style_note = El aspecto propio de {app} o Material 3 como en Android: colores de tu color de acento o de la portada (Material You), formas más redondeadas y tipografía y controles de Material.
+look.ui_style.cratetune = {app}
+look.ui_style.material = Material 3

@@ -774,6 +774,15 @@ impl SettingsPanel {
     }
 
     /// Appearance → Mode: light, dark or the system's.
+    /// Appearance → Theme → Style: CrateTune or Material 3 (applies live).
+    pub fn set_ui_style(&mut self, style: super::look_prefs::UiStyle, cx: &mut Context<Self>) {
+        if self.settings.appearance.style != style {
+            self.settings.appearance.style = style;
+            cx.emit(SettingsEvent::Appearance);
+            self.changed(false, cx);
+        }
+    }
+
     pub fn set_color_mode(&mut self, mode: super::theme_prefs::ColorMode, cx: &mut Context<Self>) {
         self.end_one_run_theme();
         if self.settings.appearance.mode != mode {
@@ -1229,6 +1238,14 @@ impl SettingsPanel {
         let theme = cx.theme();
         let (active_bg, hover_bg) = (theme.sidebar_accent, theme.list_hover);
         let (fg, muted) = (theme.foreground, theme.muted_foreground);
+        // Material 3: the drawer's look (full pills, the active one on the
+        // secondary container with its content colour).
+        let m3 = crate::m3::on();
+        let fg = if m3 {
+            theme.sidebar_accent_foreground
+        } else {
+            fg
+        };
         let list = v_flex()
             .id("settings-nav")
             .flex_1()
@@ -1249,6 +1266,12 @@ impl SettingsPanel {
                     .gap_2p5()
                     .rounded(crate::theme::radius(6.))
                     .text_sm()
+                    .when(m3, |this| {
+                        this.rounded_full()
+                            .py_2()
+                            .px_4()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                    })
                     .cursor_pointer()
                     .text_color(if active { fg } else { muted })
                     .when(active, |this| this.bg(active_bg))
@@ -1270,8 +1293,7 @@ impl SettingsPanel {
             .w(px(232.))
             .flex_none()
             .h_full()
-            .border_r_1()
-            .border_color(theme.border)
+            .when(!m3, |this| this.border_r_1().border_color(theme.border))
             .child(
                 v_flex()
                     .flex_none()

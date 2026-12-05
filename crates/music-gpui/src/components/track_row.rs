@@ -26,6 +26,7 @@ use music_core::{Track, format_duration};
 use super::artwork::artwork;
 use crate::app::update_app;
 use crate::icons::Lucide;
+use crate::m3::{M3Text as _, Shape, TypeRole};
 use crate::selection::{self, Click, Outcome};
 use crate::theme::AppColors;
 
@@ -104,12 +105,9 @@ impl TrackRow {
 impl RenderOnce for TrackRow {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let track = self.list[self.index].clone();
-        let art = artwork(
-            track.artwork_url(120),
-            px(44.),
-            crate::theme::radius(6.),
-            cx,
-        );
+        let (art_size, art_radius) = crate::theme::row_art();
+        let art = artwork(track.artwork_url(120), art_size, art_radius, cx);
+        let m3 = crate::m3::Roles::get(cx).copied();
         let theme = cx.theme();
         let accent = AppColors::get(cx);
         let columns = crate::effects::columns();
@@ -161,7 +159,8 @@ impl RenderOnce for TrackRow {
             .h(px(crate::theme::row_height()))
             .px_4()
             .gap_4()
-            .rounded(crate::theme::radius(8.))
+            .when(m3.is_some(), |this| this.px_2().gap_3())
+            .rounded(crate::m3::radius_or(Shape::Small, crate::theme::radius(8.)))
             .cursor_pointer()
             .when(self.active, |this| this.bg(accent.accent_soft))
             .hover(move |style| style.bg(hover_bg))
@@ -212,13 +211,29 @@ impl RenderOnce for TrackRow {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_color(if self.active { accent.accent } else { fg })
+                                    .text_color(match m3 {
+                                        // ArchiveTune's active row: on the secondary container.
+                                        Some(r) if self.active => r.on_secondary_container,
+                                        _ if self.active => accent.accent,
+                                        _ => fg,
+                                    })
                                     .font_weight(FontWeight::MEDIUM)
+                                    .when(m3.is_some(), |this| {
+                                        this.m3_text(TypeRole::BodyLarge)
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                    })
                                     .child(track.title.clone()),
                             )
                             .when(track.explicit, |this| this.child(explicit_badge(cx))),
                     )
-                    .child(div().min_w_0().text_sm().text_color(muted).child(subtitle)),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .text_sm()
+                            .text_color(muted)
+                            .when(m3.is_some(), |this| this.m3_text(TypeRole::BodyMedium))
+                            .child(subtitle),
+                    ),
             )
             // Hover actions (always laid out, shown on hover so rows don't jump).
             .child(

@@ -29,6 +29,7 @@ use crate::app::MusicApp;
 use crate::components::sidebar_playlists::{SectionInput, SidebarPlaylistsState};
 use crate::i18n::{Key, text};
 use crate::icons::Lucide;
+use crate::m3::{M3Text as _, TypeRole};
 use crate::pages::NavItem;
 use crate::router::Route;
 use crate::settings::SectionId;
@@ -41,6 +42,17 @@ use crate::theme::AppColors;
 pub const SIDEBAR_WIDTH: f32 = 216.;
 /// The icon rail's width.
 pub const RAIL_WIDTH: f32 = 68.;
+/// The Material 3 navigation rail's width (M3: 80 dp).
+pub const M3_RAIL_WIDTH: f32 = 80.;
+
+/// The rail's width in the style shown.
+pub fn rail_width() -> f32 {
+    if crate::m3::on() {
+        M3_RAIL_WIDTH
+    } else {
+        RAIL_WIDTH
+    }
+}
 /// The grab area along a panel's edge.
 const HANDLE: f32 = 6.;
 /// Sliding out / back in.
@@ -133,7 +145,7 @@ impl MusicApp {
     pub(crate) fn sidebar_width(&self, cx: &App) -> f32 {
         match self.sidebar_mode(cx) {
             SidebarMode::Full => self.full_sidebar_width(cx),
-            SidebarMode::Rail | SidebarMode::Hover => RAIL_WIDTH,
+            SidebarMode::Rail | SidebarMode::Hover => rail_width(),
         }
     }
 
@@ -255,7 +267,7 @@ impl MusicApp {
         let target = if mode == SidebarMode::Full {
             full
         } else {
-            RAIL_WIDTH
+            rail_width()
         };
         let dragging = self.panels.drag.is_some();
         let column = self.panels.column.get_or_insert_with(|| Tween::new(target));
@@ -263,7 +275,7 @@ impl MusicApp {
             // Follows the pointer as it is.
             *column = Tween::new(target);
         } else {
-            let spec = if target > RAIL_WIDTH {
+            let spec = if target > rail_width() {
                 EXPAND
             } else {
                 COLLAPSE
@@ -301,7 +313,7 @@ impl MusicApp {
             div()
                 .flex_none()
                 .h_full()
-                .child(self.sidebar_panel(&view, true, RAIL_WIDTH, 0., "", cx))
+                .child(self.sidebar_panel(&view, true, rail_width(), 0., "", cx))
                 .into_any_element()
         };
         if mode != SidebarMode::Hover {
@@ -314,14 +326,14 @@ impl MusicApp {
         let overlay = self
             .panels
             .overlay
-            .get_or_insert_with(|| Tween::new(RAIL_WIDTH));
+            .get_or_insert_with(|| Tween::new(rail_width()));
         if expanded {
             overlay.animate_to(full, EXPAND.delayed(HOVER_DELAY), now);
         } else {
-            overlay.animate_to(RAIL_WIDTH, COLLAPSE, now);
+            overlay.animate_to(rail_width(), COLLAPSE, now);
         }
         let over = frame.get(overlay);
-        let panel = (over > RAIL_WIDTH + 0.5).then(|| {
+        let panel = (over > rail_width() + 0.5).then(|| {
             let bg = cx.theme().sidebar;
             let panel = self.sidebar_panel(&view, false, full, labels(over, full), "hover-", cx);
             // Painted after the page, over it.
@@ -399,9 +411,17 @@ impl MusicApp {
             theme.sidebar_accent,
         );
 
+        let m3 = crate::m3::Roles::get(cx).copied();
         let entry =
             |id: SharedString, icon: Lucide, title: Key, route: Route, cx: &mut Context<Self>| {
                 let active = route.same_page(&current);
+                if let Some(r) = m3 {
+                    let on_click = cx.listener(move |this, _, window, cx| {
+                        this.navigate_click(route.clone(), window, cx)
+                    });
+                    return m3_entry(id, icon, title, active, rail, labels, nudge, &r)
+                        .on_click(on_click);
+                }
                 h_flex()
                     .id(id)
                     .px_3()
@@ -460,6 +480,10 @@ impl MusicApp {
                 .pb_1()
                 .text_xs()
                 .font_weight(FontWeight::SEMIBOLD)
+                // Material 3: the drawer's section headline (title small).
+                .when(m3.is_some(), |this| {
+                    this.px_4().m3_text(TypeRole::TitleSmall)
+                })
                 .text_color(muted.opacity(shown))
                 .truncate()
                 .child(text(label))
@@ -612,18 +636,23 @@ impl MusicApp {
                     .overflow_y_scroll()
                     .child(list),
             )
-            .child(div().pt_2().border_t_1().border_color(border).child(entry(
-                SharedString::from(format!("{prefix}nav-settings")),
-                Lucide::Settings,
-                k!("nav.settings"),
-                Route::Settings {
-                    section: match &current {
-                        Route::Settings { section } => *section,
-                        _ => SectionId::default(),
-                    },
-                },
-                cx,
-            )))
+            .child(
+                div()
+                    .pt_2()
+                    .when(m3.is_none(), |this| this.border_t_1().border_color(border))
+                    .child(entry(
+                        SharedString::from(format!("{prefix}nav-settings")),
+                        Lucide::Settings,
+                        k!("nav.settings"),
+                        Route::Settings {
+                            section: match &current {
+                                Route::Settings { section } => *section,
+                                _ => SectionId::default(),
+                            },
+                        },
+                        cx,
+                    )),
+            )
     }
 }
 
@@ -668,6 +697,107 @@ impl MusicApp {
     }
 }
 
+/// A Material 3 navigation entry: the drawer's (full sidebar) 48 px row with a
+/// full-pill active indicator on the secondary container, or the rail's 56 × 32
+/// pill behind the icon with the label under it; hover and press are 8 % / 10 %
+/// state layers of the content colour.
+#[allow(clippy::too_many_arguments)]
+fn m3_entry(
+    id: SharedString,
+    icon: Lucide,
+    title: Key,
+    active: bool,
+    rail: bool,
+    labels: f32,
+    nudge: f32,
+    r: &crate::m3::Roles,
+) -> gpui::Stateful<Div> {
+    use crate::m3::{HOVER, PRESSED};
+    let (indicator, content) = if active {
+        (r.secondary_container, r.on_secondary_container)
+    } else {
+        (r.secondary_container.opacity(0.), r.on_surface_variant)
+    };
+    let hover = r.on_surface.opacity(HOVER);
+    let pressed = r.on_surface.opacity(PRESSED);
+    if rail {
+        let group = SharedString::from(format!("{id}-group"));
+        return v_flex()
+            .id(id)
+            .group(group.clone())
+            .w_full()
+            .py(crate::theme::space(4.))
+            .gap_1()
+            .items_center()
+            .cursor_pointer()
+            .child(
+                h_flex()
+                    .id("indicator")
+                    .w(px(56.))
+                    .h(px(32.))
+                    .flex_none()
+                    .justify_center()
+                    .rounded_full()
+                    .bg(indicator)
+                    .text_color(content)
+                    .when(!active, |this| {
+                        this.group_hover(group.clone(), move |s| s.bg(hover))
+                    })
+                    .active(move |s| {
+                        s.bg(if active {
+                            crate::m3::Roles::layer(indicator, content, PRESSED)
+                        } else {
+                            pressed
+                        })
+                    })
+                    .child(Icon::new(icon).size(px(20.))),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .px_1()
+                    .text_center()
+                    .truncate()
+                    .m3_text(TypeRole::LabelMedium)
+                    .when(active, |this| this.font_weight(FontWeight::SEMIBOLD))
+                    .text_color(if active {
+                        r.on_surface
+                    } else {
+                        r.on_surface_variant
+                    })
+                    .child(text(title)),
+            );
+    }
+    h_flex()
+        .id(id)
+        .h(crate::theme::space(48.))
+        .px_4()
+        .when(nudge > 0., |this| this.pl(px(16. + nudge)))
+        .gap_3()
+        .rounded_full()
+        .cursor_pointer()
+        .bg(indicator)
+        .text_color(content)
+        .m3_text(TypeRole::LabelLarge)
+        .when(!active, |this| this.hover(move |s| s.bg(hover)))
+        .active(move |s| {
+            s.bg(if active {
+                crate::m3::Roles::layer(indicator, content, PRESSED)
+            } else {
+                pressed
+            })
+        })
+        .child(Icon::new(icon).size(px(20.)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .when(labels < 1., |d| d.opacity(labels))
+                .child(text(title)),
+        )
+}
+
 /// An empty, zero-width line of text: gives a row without its title (the rail)
 /// the title's line height.
 fn strut() -> Div {
@@ -676,7 +806,7 @@ fn strut() -> Div {
 
 /// How visible the titles are at `width` (0 at the rail, 1 at `full`).
 fn labels(width: f32, full: f32) -> f32 {
-    ((width - RAIL_WIDTH) / (full - RAIL_WIDTH).max(1.)).clamp(0., 1.)
+    ((width - rail_width()) / (full - rail_width()).max(1.)).clamp(0., 1.)
 }
 
 #[cfg(test)]

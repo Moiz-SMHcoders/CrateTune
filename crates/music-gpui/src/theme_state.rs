@@ -50,6 +50,7 @@ impl MusicApp {
             .surface_tint(playing);
         let mut look = Look {
             choice: settings.appearance.theme,
+            style: settings.appearance.style,
             light: settings.appearance.mode.is_light(theme::system_is_light()),
             font_scale: settings.appearance.font_scale,
             custom: settings.custom_theme.clone(),
@@ -93,9 +94,10 @@ impl MusicApp {
             return;
         }
         let target = theme::resolve(&look);
-        let density_changed = previous
-            .as_ref()
-            .is_some_and(|(applied, _)| applied.custom.density != look.custom.density);
+        // (The Material 3 style has taller rows too.)
+        let density_changed = previous.as_ref().is_some_and(|(applied, _)| {
+            applied.custom.density != look.custom.density || applied.style != look.style
+        });
         // The dynamic theme fades when its transitions are on; the app-wide
         // artwork tint always does (one 400 ms fade per song / play-pause).
         let art_tinted = look.art_tint > 0.

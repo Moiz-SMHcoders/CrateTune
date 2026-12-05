@@ -660,6 +660,24 @@ Also in the audit, not picked yet: a `cratetune://` URL scheme, system notificat
 track change, global hotkeys, launch at login, a playlist privacy / description dialog,
 podcast resume markers, playlist folders, AI prompt playlists, keyboard focus for track rows.
 
+**M14. Material 3 style: steps 2 and 3 (player screens, motion)**
+Step 1 (`feat/material-style`, `m3.rs`) gives the main window ArchiveTune's colours, shapes,
+type, navigation, chips, buttons and switches. Still CrateTune-styled in Material 3:
+**Now Playing and the mini player** (ArchiveTune: mini player 70 high on
+`surfaceContainerHigh`, 32 corners, a 52 px wavy circular progress ring round a 42 px round
+cover, transport buttons 48 with the primary one on `primary`; full player hero with a
+filled 56-high pill Play and 52 px tonal round Shuffle; its **wavy progress bar**: a 6 px
+wave while playing, flat 3 px when paused, no thumb, inactive track 22 % of the active
+colour), the player bar as a floating 28–32 px rounded bar, the settings rows' grouped
+corners (28 outer / 6 inner, 2 px gaps), menus as bottom-sheet-like 24-corner panels,
+Material sliders (gpui-component's slider is only recoloured) and a bundled Material font
+(ArchiveTune ships Poppins, OFL, 158 KB). **Motion** (step 3): M3 emphasized easing
+`cubic-bezier(0.2, 0, 0, 1)` and durations (short 100–200 ms, medium 250–400, long 450–600)
+for the sidebar slide, page transitions and the colour cross-fade; the rail's pill growing
+from its centre; the switch thumb growing 16 → 24 → 28 px when pressed. Rail ↔ full sidebar
+currently jumps vertically at the end of the slide in Material 3, since the rail's entries
+are taller. · Size: large · Priority: medium
+
 ## 5. Performance ideas
 
 **F1. What is left of the footprint: window drawables and the decoded copies**

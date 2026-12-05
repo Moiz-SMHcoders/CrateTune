@@ -1,0 +1,5 @@
+# The Material 3 style (Settings → Appearance → Theme → Style).
+settings.appearance.style = Kiểu
+settings.appearance.style_note = Giao diện riêng của {app}, hoặc Material 3 như trên Android: màu từ màu nhấn hoặc ảnh bìa (Material You), hình dạng tròn hơn, chữ và điều khiển Material.
+look.ui_style.cratetune = {app}
+look.ui_style.material = Material 3

@@ -690,6 +690,34 @@ use light tones, the mini player lightens its artwork instead of darkening it; t
 mode stays dark (it shows video). In light mode the darkness scale runs the other way
 (*Soft*, Standard, *Bright*, *Pure white*), and "Pure black" becomes Pure white.
 
+**Style**: Settings → Appearance → Theme → **Style** picks the app's whole look:
+*CrateTune* (the default) or **Material 3**, the look of Material You apps on Android
+such as ArchiveTune. It switches at once. In Material 3:
+
+* **Colours** form a full Material scheme (surfaces and their containers, primary,
+  secondary and tertiary colours, outlines). It is worked out from one *seed* colour: the
+  **accent colour** of Customize theme, or with the **Dynamic** theme the artwork of the
+  song that is playing. With neither, the seed is ArchiveTune's coral (`#ED5564`). Very
+  grey seeds give a neutral or monochrome scheme. With the Dynamic theme, its **Style**
+  picks the scheme: *vibrant* uses Android's default (Tonal Spot), *muted* a neutral
+  scheme, *monochrome* greys and *true to the artwork* Material's content scheme.
+  **Mode** (light / dark), **Pure black** (black background) and **contrast** (Material's
+  medium and high contrast) apply as well. Theme files, surface tint, darkness and
+  corners belong to the CrateTune style and are set aside while Material 3 is on.
+* **Shapes** are rounder. Buttons, chips, the search field and the navigation
+  highlights are pills. Covers have 10 px corners in lists and 12 px in tiles; settings
+  cards have 24 px corners, dialogs 32 px.
+* **Text** follows the Material type scale (headline page titles, title-size section
+  headers, body-size rows), in your font.
+* **Navigation**: the full sidebar has 48 px rows with a pill under the current page.
+  *Icons only* becomes a Material navigation rail (80 px wide): a pill behind the
+  current page's icon and every page's name under its icon.
+* Song rows are 72 px tall with 56 px covers (the *density* setting still scales them).
+  The playing song sits on a tinted pill. Cards and the player bar are flat, with no
+  shadows or divider lines. Switches are Material switches.
+
+The player screens (Now Playing, the mini player) keep their designs for now.
+
 To try a theme without changing your settings, start the app with `MUSIC_THEME=nord`
 (or `--theme nord`): a preset (`midnight`), a base theme (`dark`, `black`, `dynamic`), a
 theme file's name and / or a mode (`light`, `dark`, `system`), e.g. `MUSIC_THEME=nord:light`.

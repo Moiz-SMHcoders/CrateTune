@@ -2,6 +2,7 @@
 //! chips, tonal backdrop and the sections shown. The Home page reads the options when it
 //! renders, so changes apply when it is next shown (a new quick picks mode refetches).
 
+use crate::components::switch::Switch;
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement as _, SharedString, Styled as _, Window,
     prelude::FluentBuilder as _, px,
@@ -9,9 +10,7 @@ use gpui::{
 use gpui_component::{
     Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
-    switch::Switch,
-    v_flex,
+    h_flex, v_flex,
 };
 
 use super::home_prefs::{HomeConfig, HomeSection, QuickPicksDisplay, QuickPicksMode};

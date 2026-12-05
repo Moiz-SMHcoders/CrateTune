@@ -1,0 +1,5 @@
+# The Material 3 style (Settings → Appearance → Theme → Style).
+settings.appearance.style = Стиль
+settings.appearance.style_note = Власний вигляд {app} або Material 3, як в Android: кольори з акцентного кольору чи обкладинки (Material You), заокругленіші форми, шрифти й елементи керування Material.
+look.ui_style.cratetune = {app}
+look.ui_style.material = Material 3

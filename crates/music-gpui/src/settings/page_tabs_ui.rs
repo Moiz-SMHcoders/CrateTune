@@ -1,7 +1,8 @@
 //! Appearance → Page tabs: "Show tabs" and "Restore tabs at start" (`page_tabs.rs`).
 
+use crate::components::switch::Switch;
 use gpui::{Context, IntoElement, ParentElement as _};
-use gpui_component::{Disableable as _, switch::Switch};
+use gpui_component::Disableable as _;
 
 use super::SettingsPanel;
 use super::widgets::{group_at, note, row_at};

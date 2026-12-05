@@ -2,6 +2,7 @@
 //! artwork kept in memory, downloads (location, usage), and backup / restore of
 //! library + settings.
 
+use crate::components::switch::Switch;
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement as _, SharedString, Styled as _, Window,
     prelude::FluentBuilder as _,
@@ -9,9 +10,7 @@ use gpui::{
 use gpui_component::{
     ActiveTheme as _, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
-    switch::Switch,
-    v_flex,
+    h_flex, v_flex,
 };
 use music_core::downloads::DownloadKind;
 

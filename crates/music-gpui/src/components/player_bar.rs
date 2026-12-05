@@ -831,7 +831,12 @@ impl Render for PlayerBar {
             .flex_none()
             .overflow_hidden()
             .border_t_1()
-            .border_color(theme.border)
+            // Material 3: tonal elevation only (the container), no divider.
+            .border_color(if crate::m3::on() {
+                surface
+            } else {
+                theme.border
+            })
             .bg(surface)
             .children(layers)
             .child(

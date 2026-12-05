@@ -3306,7 +3306,7 @@ so the lyrics service failed offline in the shots).
 `mode`: dark | light | system; `window_controls`: system | mac | windows (not in profiles:
 read at launch); `hidden_bar_buttons`: menu, back, forward, home, themes, account;
 `heading_font`, `colors_light` (and `hidden_bar_buttons`) are written only when set. Scripts
-(`look_script.rs`): `@theme-mode=`, `@system-appearance=`, `@theme-switcher[=off]`,
+(`look_script.rs`): `@ui-style=cratetune|material`, `@theme-mode=`, `@system-appearance=`, `@theme-switcher[=off]`,
 `@sidebar=full|rail|hover`, `@sidebar-width=`, `@queue-width=`, `@sidebar-hover[=off]`,
 `@columns=added:on`, `@bar-button=home:off`, `@window-controls=`, `@effects=outlines:on|hairline:on|wheel:on`,
 `@custom-theme=heading:FAMILY`.

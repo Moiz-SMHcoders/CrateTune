@@ -1,6 +1,7 @@
 //! Appearance → "App-wide look" and "Motion & effects" (`look_prefs.rs`), plus
 //! the panel methods that change them.
 
+use crate::components::switch::Switch;
 use std::path::PathBuf;
 
 use gpui::{
@@ -11,9 +12,7 @@ use gpui::{
 use gpui_component::{
     ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
-    switch::Switch,
-    v_flex,
+    h_flex, v_flex,
 };
 
 use super::bar_prefs::GradientDirection;

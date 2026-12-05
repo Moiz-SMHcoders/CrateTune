@@ -3,6 +3,7 @@
 //! songs when the queue ends. Changes emit [`SettingsEvent::Content`]; the app
 //! re-configures its InnerTube client and reloads the online pages.
 
+use crate::components::switch::Switch;
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, IntoElement, ParentElement as _, SharedString,
     Styled as _, Subscription, Window, div, px,
@@ -10,7 +11,6 @@ use gpui::{
 use gpui_component::{
     IndexPath, Sizable as _,
     select::{SearchableVec, Select, SelectEvent, SelectItem, SelectState},
-    switch::Switch,
     v_flex,
 };
 

@@ -729,7 +729,12 @@ pub fn chip_row(
                         Button::new(SharedString::from(format!("{id}-chip-{i}")))
                             .small()
                             .rounded(ButtonRounded::Large)
-                            .map(|b| if selected { b.primary() } else { b.outline() })
+                            .map(|b| match (selected, crate::m3::on()) {
+                                // Material 3: a selected filter chip, tonal with a check.
+                                (true, true) => b.secondary().icon(IconName::Check),
+                                (true, false) => b.primary(),
+                                (false, _) => b.outline(),
+                            })
                             .label(label)
                             .on_click(move |_, window, cx| on_pick(i, window, cx)),
                     )
@@ -901,7 +906,12 @@ pub fn action_button(
         .label(label)
         .icon(icon)
         .rounded(ButtonRounded::Large)
-        .map(|b| if primary { b.primary() } else { b.outline() })
+        // Material 3: filled Play, tonal for the rest (ArchiveTune's media hero).
+        .map(|b| match (primary, crate::m3::on()) {
+            (true, _) => b.primary(),
+            (false, true) => b.secondary(),
+            (false, false) => b.outline(),
+        })
         .on_click(move |_, window, cx| on_click(window, cx))
         .into_any_element()
 }

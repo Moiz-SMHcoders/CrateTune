@@ -201,6 +201,12 @@ pub fn art_radius_for(corners: ArtCorners, side: Pixels, radius: Pixels) -> Pixe
         return radius;
     }
     match corners {
+        // Material 3: the thumbnail / grid radii of ArchiveTune.
+        ArtCorners::Theme if crate::m3::on() => px(if side < px(96.) {
+            crate::m3::THUMBNAIL_RADIUS
+        } else {
+            crate::m3::GRID_ART_RADIUS
+        }),
         ArtCorners::Theme => radius,
         ArtCorners::Square => px(0.),
         ArtCorners::Rounded => (side * 0.06).max(px(4.)).round(),

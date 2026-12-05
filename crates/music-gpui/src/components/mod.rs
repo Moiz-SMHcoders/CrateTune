@@ -39,6 +39,7 @@ pub mod selection_bar;
 pub mod sidebar;
 pub mod sidebar_playlists;
 pub mod sound_menu;
+pub mod switch;
 pub mod track_row;
 
 use gpui::prelude::FluentBuilder as _;
@@ -49,6 +50,7 @@ use gpui::{
 use gpui_component::{ActiveTheme as _, Icon, h_flex, scroll::ScrollableElement as _, v_flex};
 
 use crate::icons::Lucide;
+use crate::m3::{M3Text as _, TypeRole};
 
 /// Title (+ optional subtitle and trailing element) above a shelf or list.
 pub fn section_header(
@@ -70,12 +72,17 @@ pub fn section_header(
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
+                        .m3_text_or(TypeRole::LabelLarge, |d| d)
                         .child(s)
                 }))
                 .child(
+                    // Material 3: ArchiveTune's home section title (title large,
+                    // semibold, on surface).
                     div()
                         .text_xl()
                         .font_weight(FontWeight::BOLD)
+                        .m3_text_or(TypeRole::TitleLarge, |d| d)
+                        .when(crate::m3::on(), |d| d.font_weight(FontWeight::SEMIBOLD))
                         .truncate()
                         .child(title.into()),
                 ),
@@ -92,16 +99,22 @@ pub fn page_title(
     v_flex()
         .gap_1()
         .child(
+            // Material 3: headline large, bold (ArchiveTune's media hero title).
             div()
                 .text_3xl()
                 .when_some(crate::theme::heading_font(), |this, f| this.font_family(f))
                 .font_weight(FontWeight::BOLD)
+                .when(crate::m3::on(), |d| {
+                    d.m3_text(TypeRole::HeadlineLarge)
+                        .font_weight(FontWeight::BOLD)
+                })
                 .child(title.into()),
         )
         .children(detail.map(|d| {
             div()
                 .text_sm()
                 .text_color(cx.theme().muted_foreground)
+                .m3_text_or(TypeRole::BodyMedium, |d| d)
                 .child(d)
         }))
 }
