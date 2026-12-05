@@ -20,7 +20,9 @@ versions follow [SemVer](https://semver.org/).
   update while the sync runs.
 * **A signed-out answer no longer reads as an empty library.** If YouTube answers a
   library request as signed out (the cookie lacks that account), the sync reports an
-  error instead of removing your playlists, albums and likes.
+  error instead of removing your playlists, albums and likes. And, as in ArchiveTune,
+  an automatic sync that gets back an empty list of albums, artists or playlists
+  leaves yours alone.
 
 ## [0.3.7] — 2026-11-08
 

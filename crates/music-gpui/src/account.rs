@@ -1230,10 +1230,16 @@ fn sync_library(
                     lib.set_album_bookmarked(&meta.id, true)?;
                     remote.insert(meta.id);
                 }
-                for album in lib.albums(&AlbumQuery {
-                    bookmarked_only: true,
-                    ..Default::default()
-                })? {
+                // An empty answer removes nothing unless asked for (ArchiveTune).
+                let prune = !remote.is_empty() || req.authoritative;
+                for album in lib
+                    .albums(&AlbumQuery {
+                        bookmarked_only: true,
+                        ..Default::default()
+                    })?
+                    .into_iter()
+                    .filter(|_| prune)
+                {
                     let id = &album.meta.id;
                     if !id.starts_with("LB:") && !remote.contains(id) {
                         lib.set_album_bookmarked(id, false)?;
@@ -1267,10 +1273,15 @@ fn sync_library(
                     lib.set_artist_bookmarked(&a.browse_id, true)?;
                     remote.insert(a.browse_id.clone());
                 }
-                for artist in lib.artists(&ArtistQuery {
-                    bookmarked_only: true,
-                    ..Default::default()
-                })? {
+                let prune = !remote.is_empty() || req.authoritative;
+                for artist in lib
+                    .artists(&ArtistQuery {
+                        bookmarked_only: true,
+                        ..Default::default()
+                    })?
+                    .into_iter()
+                    .filter(|_| prune)
+                {
                     if artist.channel_id().is_some() && !remote.contains(&artist.id) {
                         lib.set_artist_bookmarked(&artist.id, false)?;
                     }
@@ -1330,8 +1341,11 @@ fn sync_library(
                     ),
                 }
             }
-            // Mirrors of playlists that left the account.
-            if let Ok(local) = lib.playlists(PlaylistSort::Name, false) {
+            // Mirrors of playlists that left the account (an empty list removes
+            // nothing unless asked for, as in ArchiveTune).
+            if (total > 0 || req.authoritative)
+                && let Ok(local) = lib.playlists(PlaylistSort::Name, false)
+            {
                 for playlist in local {
                     if let Some(browse_id) = &playlist.browse_id
                         && !remote.contains(browse_id)
