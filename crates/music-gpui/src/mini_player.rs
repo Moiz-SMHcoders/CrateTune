@@ -1562,9 +1562,30 @@ impl Parts {
     /// buttons, the play / pause one filled in the primary colour, `play` and
     /// `skip` px across; `previous`: with the previous button.
     fn transport_m3(&self, play: f32, skip: f32, previous: bool, cx: &App) -> gpui::Div {
+        // The secondary buttons on the highest container (ArchiveTune's
+        // `secondaryButtonContainer`).
+        let tonal = crate::m3::Roles::get(cx).map(|r| {
+            gpui_component::button::ButtonCustomVariant::new(cx)
+                .color(r.surface_container_highest)
+                .foreground(r.on_surface)
+                .hover(crate::m3::Roles::layer(
+                    r.surface_container_highest,
+                    r.on_surface,
+                    crate::m3::HOVER,
+                ))
+                .active(crate::m3::Roles::layer(
+                    r.surface_container_highest,
+                    r.on_surface,
+                    crate::m3::PRESSED,
+                ))
+                .shadow(false)
+        });
         let ghost = |id: &'static str, icon: AppIcon, enabled: bool| {
             Button::new(id)
-                .ghost()
+                .map(|b| match tonal {
+                    Some(style) => b.custom(style),
+                    None => b.ghost(),
+                })
                 .w(px(skip))
                 .h(px(skip))
                 .rounded(px(999.))
@@ -1611,7 +1632,6 @@ impl Parts {
                     }),
                 )
             });
-        let _ = cx;
         crate::np_custom::probe(transport, "mini.transport")
     }
 }
