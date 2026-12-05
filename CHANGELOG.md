@@ -5,6 +5,23 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+* **Likes match YouTube Music.** A song you liked as its music video (or the other way
+  round) shows as liked on YouTube Music under both versions, but YouTube's Liked list
+  names only one of them. Syncing used to un-like the other version, so songs in a
+  playlist such as your Recap showed an empty heart although YouTube Music shows them
+  liked. Now a sync asks YouTube about each like before removing it, the account's
+  playlists bring the likes their rows show, and opening a playlist while signed in
+  updates the hearts from that page.
+* **Playlists appear sooner after signing in.** The first sync lists your YouTube Music
+  playlists right away (their songs follow), instead of after every song, album and
+  playlist has arrived, which took minutes on a big library. The sidebar and Library
+  update while the sync runs.
+* **A signed-out answer no longer reads as an empty library.** If YouTube answers a
+  library request as signed out (the cookie lacks that account), the sync reports an
+  error instead of removing your playlists, albums and likes.
+
 ## [0.3.7] — 2026-11-08
 
 Listen together, reworked: Friends, Host and DJ modes; your own player controls, media

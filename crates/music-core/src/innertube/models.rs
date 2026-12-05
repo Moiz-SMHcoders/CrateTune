@@ -431,6 +431,9 @@ pub struct PlaylistEntry {
     pub set_video_id: Option<String>,
     /// Add/remove-from-library tokens (authenticated responses only).
     pub library_feedback: Option<FeedbackTokens>,
+    /// The signed-in account's rating, from the row's like button (authenticated
+    /// responses only; see [`PlaylistPage::trusted_ratings`]).
+    pub rating: Option<super::Rating>,
 }
 
 /// Feedback tokens of an "Add to library" / "Remove from library" toggle; send one to
@@ -458,6 +461,15 @@ pub struct PlaylistPage {
     pub continuation: Option<String>,
     pub shuffle: Option<WatchTarget>,
     pub radio: Option<WatchTarget>,
+    /// Whether YouTube served this signed in (`None`: the response doesn't say).
+    pub logged_in: Option<bool>,
+}
+
+impl PlaylistPage {
+    /// The rows' ratings that can be relied on (as [`WatchQueue::trusted_ratings`]).
+    pub fn trusted_ratings(&self) -> impl Iterator<Item = (&Track, super::Rating)> {
+        trusted_entry_ratings(&self.tracks, self.logged_in)
+    }
 }
 
 /// More rows of a playlist.
@@ -466,6 +478,25 @@ pub struct PlaylistPage {
 pub struct PlaylistContinuation {
     pub tracks: Vec<PlaylistEntry>,
     pub continuation: Option<String>,
+    /// See [`PlaylistPage::logged_in`].
+    pub logged_in: Option<bool>,
+}
+
+impl PlaylistContinuation {
+    /// See [`PlaylistPage::trusted_ratings`].
+    pub fn trusted_ratings(&self) -> impl Iterator<Item = (&Track, super::Rating)> {
+        trusted_entry_ratings(&self.tracks, self.logged_in)
+    }
+}
+
+fn trusted_entry_ratings(
+    entries: &[PlaylistEntry],
+    logged_in: Option<bool>,
+) -> impl Iterator<Item = (&Track, super::Rating)> {
+    entries.iter().filter_map(move |e| {
+        let rating = e.rating?;
+        super::trusted_rating(rating, logged_in).then_some((&e.track, rating))
+    })
 }
 
 /// Search result category.

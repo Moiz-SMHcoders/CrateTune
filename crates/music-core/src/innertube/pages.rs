@@ -651,6 +651,7 @@ pub(crate) fn playlist(resp: &Value, playlist_id: &str) -> Result<PlaylistPage> 
         continuation,
         shuffle: header_menu_watch(header, "MUSIC_SHUFFLE"),
         radio: header_menu_watch(header, "MIX"),
+        logged_in: logged_in(resp),
     })
 }
 
@@ -660,6 +661,7 @@ pub(crate) fn playlist_continuation(resp: &Value) -> PlaylistContinuation {
     PlaylistContinuation {
         continuation: if tracks.is_empty() { None } else { next },
         tracks,
+        logged_in: logged_in(resp),
     }
 }
 

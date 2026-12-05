@@ -556,6 +556,77 @@ fn history_and_liked_songs() {
     assert_eq!(sets, [Some("SET_A"), Some("SET_B")]);
 }
 
+/// Playlist rows carry the account's rating in their like button when signed in
+/// (what YouTube Music shows on any playlist, e.g. a Recap whose songs were liked
+/// as their music videos and so aren't in `LM` under these ids).
+#[test]
+fn playlist_rows_carry_ratings() {
+    use super::Rating;
+    let mut resp = fixture("authed/liked_songs");
+    let ids: Vec<String> = pages::playlist(&resp, "LM")
+        .unwrap()
+        .tracks
+        .iter()
+        .map(|e| e.track.video_id.clone())
+        .collect();
+    assert!(
+        pages::playlist(&resp, "LM")
+            .unwrap()
+            .trusted_ratings()
+            .next()
+            .is_none(),
+        "no like buttons"
+    );
+    let mut rows = 0;
+    fn each_row(v: &mut Value, f: &mut dyn FnMut(&mut Value)) {
+        match v {
+            Value::Object(m) => {
+                if let Some(r) = m.get_mut("musicResponsiveListItemRenderer") {
+                    f(r);
+                }
+                m.values_mut().for_each(|c| each_row(c, f));
+            }
+            Value::Array(a) => a.iter_mut().for_each(|c| each_row(c, f)),
+            _ => {}
+        }
+    }
+    each_row(&mut resp, &mut |r| {
+        let (status, target) = match rows {
+            0 => ("LIKE", ids[0].clone()),
+            // Aimed at another video (the counterpart): not this row's.
+            _ => ("LIKE", "someOtherId".to_owned()),
+        };
+        r["menu"]["menuRenderer"]["topLevelButtons"] = serde_json::json!([
+            { "likeButtonRenderer": { "likeStatus": status, "target": { "videoId": target } } }
+        ]);
+        rows += 1;
+    });
+    let page = pages::playlist(&resp, "LM").unwrap();
+    assert_eq!(page.tracks[0].rating, Some(Rating::Like));
+    assert_eq!(page.tracks[1].rating, None);
+    assert_eq!(page.logged_in, None);
+    let trusted: Vec<_> = page
+        .trusted_ratings()
+        .map(|(t, r)| (t.video_id.as_str(), r))
+        .collect();
+    assert_eq!(trusted, [(ids[0].as_str(), Rating::Like)]);
+
+    // "Neither" counts only when YouTube says the request was signed in.
+    let neither = |logged_in: &str| {
+        let mut resp = resp.clone();
+        each_row(&mut resp, &mut |r| {
+            r["menu"]["menuRenderer"]["topLevelButtons"][0]["likeButtonRenderer"]["likeStatus"] =
+                "INDIFFERENT".into();
+        });
+        resp["responseContext"]["serviceTrackingParams"] = serde_json::json!([
+            { "service": "GFEEDBACK", "params": [{ "key": "logged_in", "value": logged_in }] }
+        ]);
+        pages::playlist(&resp, "LM").unwrap()
+    };
+    assert_eq!(neither("1").trusted_ratings().count(), 1);
+    assert_eq!(neither("0").trusted_ratings().count(), 0);
+}
+
 // ---------------------------------------------------------------- video types, podcasts, long albums
 
 #[test]

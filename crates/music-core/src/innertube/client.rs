@@ -603,6 +603,27 @@ mod tests {
         );
     }
 
+    /// A library browse answered as signed out is an error, not an empty library.
+    #[test]
+    fn signed_out_library_answers_are_errors() {
+        let server = TestServer::start_http(|_| {
+            json_reply(
+                200,
+                &[],
+                r#"{"responseContext":{"serviceTrackingParams":[{"service":"GFEEDBACK",
+                    "params":[{"key":"logged_in","value":"0"}]}]}}"#,
+            )
+        });
+        let (it, session) = signed_in(&server.base, "SAPISID=s", None);
+        let err = it.library_playlists().unwrap_err();
+        assert!(err.to_string().contains("signed out"), "{err}");
+        assert!(
+            !err.is_auth(),
+            "not a rejected sign-in: no renewal, no sign-out"
+        );
+        assert!(!session.is_expired());
+    }
+
     #[test]
     fn anonymous_responses_never_touch_the_session() {
         let server = TestServer::start_http(|_| {

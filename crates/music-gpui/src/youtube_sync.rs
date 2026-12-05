@@ -19,7 +19,10 @@
 //!   on), its rating is read from YouTube's own like button (`next`, see
 //!   `InnerTube::like_status`) unless a radio response already carried it, and the
 //!   local like / dislike follows ([`MusicApp::apply_remote_ratings`]). So a song
-//!   liked on the phone shows the filled heart as soon as it plays here.
+//!   liked on the phone shows the filled heart as soon as it plays here. A
+//!   playlist page opened signed in does the same for every row it shows
+//!   ([`MusicApp::note_playlist_ratings`]), and the full sync for the rows of the
+//!   account's playlists.
 //! * **Offline ratings.** A like / dislike YouTube didn't take waits in the
 //!   library's queue (`Library::queue_rating`); it is retried every
 //!   [`RETRY_EVERY`] and before each sync, and syncs don't undo it meanwhile.
@@ -27,7 +30,10 @@
 //! YouTube stays the source of truth: a full sync (and a liked-songs sync) unlikes
 //! local songs YouTube doesn't list as liked, except local files, ratings still
 //! queued, and, for automatic syncs, an empty or truncated list (a failed parse
-//! must not wipe the likes).
+//! must not wipe the likes). Before a like goes, YouTube is asked about the song
+//! (`next`, at most `VERIFY_UNLIKES` per sync): one liked as its music video (or
+//! the other way round) is liked under both ids on YouTube Music, but the liked
+//! list names only one of them.
 //!
 //! **Not verified against a real account**: the requests are music-core's cookie
 //! layer, tested against fixtures and loopback fakes only.
@@ -40,6 +46,7 @@ use music_core::Track;
 use music_core::innertube::{Rating, WatchQueue};
 use music_core::library::now_ms;
 
+use crate::account::ConfirmedLikes;
 use crate::app::MusicApp;
 use crate::store::{rating_flag, set_rating_flag};
 use crate::util::off_thread;
@@ -246,6 +253,8 @@ pub struct YtSync {
     rated: HashMap<String, Instant>,
     last_retry: Option<Instant>,
     retrying: bool,
+    /// See [`ConfirmedLikes`].
+    confirmed: ConfirmedLikes,
 }
 
 impl YtSync {
@@ -276,10 +285,19 @@ impl YtSync {
         self.rated.get(video_id).is_none_or(|t| *t < asked_at)
     }
 
+    /// Shared with the sync thread.
+    pub fn confirmed_likes(&self) -> ConfirmedLikes {
+        self.confirmed.clone()
+    }
+
     /// Account switch / sign-out: what was asked was another account's.
     pub fn forget_account(&mut self) {
         self.checked.clear();
         self.rated.clear();
+        self.confirmed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.schedule.forget_queued();
     }
 }
@@ -484,6 +502,30 @@ impl MusicApp {
             .collect();
         for (t, _) in &ratings {
             self.store.account.yt.mark_checked(&t.video_id, now);
+        }
+        self.apply_remote_ratings(ratings, asked_at, cx);
+    }
+
+    /// A playlist page opened signed in showed its rows' likes (YouTube Music's own
+    /// hearts): the local ones follow, as for a song that plays.
+    pub(crate) fn note_playlist_ratings(
+        &mut self,
+        ratings: Vec<(Track, Rating)>,
+        asked_at: Instant,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.auto_sync_on() || !self.store.account.is_signed_in() {
+            return;
+        }
+        {
+            let now = now_ms();
+            let confirmed = self.store.account.yt.confirmed_likes();
+            let mut confirmed = confirmed.lock().unwrap_or_else(|e| e.into_inner());
+            for (t, r) in &ratings {
+                if *r == Rating::Like {
+                    confirmed.insert(t.video_id.clone(), now);
+                }
+            }
         }
         self.apply_remote_ratings(ratings, asked_at, cx);
     }

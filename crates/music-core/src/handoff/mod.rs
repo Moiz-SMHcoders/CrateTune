@@ -534,8 +534,11 @@ mod tests {
             playing: true,
         };
         a.set_activity(Some(song.clone()));
+        // The hello after joining may deliver the earlier (empty) activity first.
         let (member, activity) = wait_for(&b, |e| match e {
-            Event::FriendActivity { member, activity } if member == ann_id.id() => {
+            Event::FriendActivity { member, activity }
+                if member == ann_id.id() && activity.is_some() =>
+            {
                 Some((member, activity))
             }
             _ => None,

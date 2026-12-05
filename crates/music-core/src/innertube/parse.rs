@@ -785,10 +785,22 @@ pub(crate) fn parse_playlist_entry(v: &Value) -> Option<PlaylistEntry> {
     let r = v.get("musicResponsiveListItemRenderer")?;
     let track = parse_responsive(r)?.track()?.clone();
     Some(PlaylistEntry {
+        rating: menu_rating(r, &track.video_id),
         track,
         set_video_id: str_at(r, "/playlistItemData/playlistSetVideoId").map(str::to_owned),
         library_feedback: library_feedback(r),
     })
+}
+
+/// A row's like button (`menu.menuRenderer.topLevelButtons`, signed-in responses
+/// only): the account's rating of `video_id`. A button aimed at another video is
+/// ignored.
+pub(crate) fn menu_rating(r: &Value, video_id: &str) -> Option<super::Rating> {
+    arr_at(r, "/menu/menuRenderer/topLevelButtons")
+        .iter()
+        .filter_map(|b| b.get("likeButtonRenderer"))
+        .filter(|b| str_at(b, "/target/videoId").is_none_or(|id| id == video_id))
+        .find_map(|b| super::Rating::from_like_status(str_at(b, "/likeStatus")?))
 }
 
 /// `musicNavigationButtonRenderer` → [`NavButton`].

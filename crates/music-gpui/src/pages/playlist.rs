@@ -5,6 +5,7 @@
 //! only visible rows are built.
 
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
     AnyElement, AppContext as _, Context, IntoElement, ParentElement as _, Pixels, Render, Size,
@@ -14,7 +15,7 @@ use gpui_component::{
     VirtualListScrollHandle, scroll::ScrollableElement as _, v_flex, v_virtual_list,
 };
 use music_core::Track;
-use music_core::innertube::PlaylistPage as PlaylistData;
+use music_core::innertube::{PlaylistPage as PlaylistData, Rating};
 
 use super::{PageView, is_playing};
 use crate::app::{MusicApp, update_app};
@@ -59,6 +60,19 @@ pub struct PlaylistPage {
     data: Load<Data>,
     sizes: Rc<Vec<Size<Pixels>>>,
     _task: Option<Task<()>>,
+}
+
+/// The rows' likes YouTube showed (see `MusicApp::note_playlist_ratings`).
+fn row_ratings<'a>(ratings: impl Iterator<Item = (&'a Track, Rating)>) -> Vec<(Track, Rating)> {
+    ratings.map(|(t, r)| (t.clone(), r)).collect()
+}
+
+fn note_ratings(ratings: Vec<(Track, Rating)>, asked_at: Instant, cx: &mut gpui::App) {
+    if !ratings.is_empty() {
+        update_app(cx, |app, cx| {
+            app.note_playlist_ratings(ratings, asked_at, cx)
+        });
+    }
 }
 
 impl PlaylistPage {
@@ -115,20 +129,23 @@ impl PlaylistPage {
         }
         self.data = Load::Loading;
         let id = self.id.clone();
+        let asked_at = Instant::now();
         self._task = Some(fetch(
             cx,
             move |client, filter| {
                 let mut page = client.playlist(&id)?;
+                let ratings = row_ratings(page.trusted_ratings());
                 let tracks = filter.tracks(
                     std::mem::take(&mut page.tracks)
                         .into_iter()
                         .map(|e| e.track)
                         .collect(),
                 );
-                Ok((page, tracks))
+                Ok((page, tracks, ratings))
             },
-            |this: &mut Self, result, cx| match result {
-                Ok((page, tracks)) => {
+            move |this: &mut Self, result, cx| match result {
+                Ok((page, tracks, ratings)) => {
+                    note_ratings(ratings, asked_at, cx);
                     let paging = Paging::new(page.continuation.clone());
                     this.set_data(Data {
                         page: Rc::new(page),
@@ -152,20 +169,23 @@ impl PlaylistPage {
         let Some(token) = data.paging.start(None) else {
             return;
         };
+        let asked_at = Instant::now();
         self._task = Some(fetch(
             cx,
             move |client, filter| {
                 let more = client.playlist_continuation(&token)?;
+                let ratings = row_ratings(more.trusted_ratings());
                 let tracks = filter.tracks(more.tracks.into_iter().map(|e| e.track).collect());
-                Ok((tracks, more.continuation))
+                Ok((tracks, more.continuation, ratings))
             },
-            |this: &mut Self, result, cx| {
+            move |this: &mut Self, result, cx| {
                 let Load::Ready(data) = &this.data else {
                     return;
                 };
                 let mut data = data.clone();
                 match result {
-                    Ok((tracks, next)) => {
+                    Ok((tracks, next, ratings)) => {
+                        note_ratings(ratings, asked_at, cx);
                         let mut all = (*data.tracks).clone();
                         all.extend(tracks);
                         data.tracks = Rc::new(all);

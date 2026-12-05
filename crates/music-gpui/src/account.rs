@@ -30,12 +30,15 @@
 //! music-core's cookie layer, whose request bodies are unit-tested but which was
 //! never run signed-in. Errors are shown in the Account section.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{Context, Window};
-use music_core::innertube::{AccountChannel, Auth, GoogleAccount, InnerTube, Item, Session};
+use music_core::innertube::{
+    AccountChannel, Auth, GoogleAccount, InnerTube, Item, PlaylistSummary, Rating, Session,
+};
 use music_core::library::{
     AlbumMeta, AlbumQuery, ArtistMeta, ArtistQuery, Library, PlaylistSort, RemotePlaylist,
     SongQuery, SongScope, now_ms,
@@ -49,6 +52,27 @@ use crate::youtube_sync::{SyncKind, SyncRequest, Trigger};
 
 /// Continuation pages followed per list (≈ 100 items each).
 const MAX_PAGES: usize = 60;
+/// Local likes missing from YouTube's liked list are asked about one by one (at
+/// most this many per sync; the rest are unliked): YouTube Music shows a song liked
+/// as its music video (or the other way round) as liked under both ids, but `LM`
+/// lists it under one.
+const VERIFY_UNLIKES: usize = 40;
+/// A like YouTube confirmed that way isn't asked about again for this long (ms).
+const CONFIRMED_FOR: i64 = 6 * 60 * 60 * 1000;
+/// While a sync runs, what it wrote so far is shown at most this often.
+const LIVE_REFRESH: Duration = Duration::from_secs(2);
+
+/// What a sync tells the UI while it runs.
+struct SyncHooks<'a> {
+    /// The step it's on.
+    progress: &'a dyn Fn(&str),
+    /// It wrote something the pages should show already.
+    changed: &'a dyn Fn(),
+}
+
+/// Songs YouTube confirmed as liked although `LM` doesn't list them (video id →
+/// when, Unix ms), for this sign-in (`YtSync::forget_account` clears it).
+pub type ConfirmedLikes = Arc<Mutex<HashMap<String, i64>>>;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum Busy {
@@ -764,15 +788,28 @@ impl MusicApp {
         let progress = Arc::new(Mutex::new(String::from(start)));
         self.store.account.sync = Busy::Working(start.into());
         let shared = progress.clone();
+        // Set by the sync when it wrote something worth showing before it ends (the
+        // playlists, as they arrive).
+        let dirty = Arc::new(AtomicBool::new(false));
+        let wrote = dirty.clone();
         let executor = cx.background_executor().clone();
         let ticker = cx.spawn(async move |this, cx| {
+            let mut refreshed = Instant::now();
             loop {
                 executor.timer(Duration::from_millis(300)).await;
                 let step = progress.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let refresh =
+                    refreshed.elapsed() >= LIVE_REFRESH && dirty.swap(false, Ordering::Relaxed);
+                if refresh {
+                    refreshed = Instant::now();
+                }
                 let running = this
                     .update(cx, |this, cx| {
                         if this.store.account.is_syncing() {
                             this.store.account.sync = Busy::Working(step);
+                            if refresh {
+                                this.library_changed(cx);
+                            }
                             cx.notify();
                             true
                         } else {
@@ -786,12 +823,17 @@ impl MusicApp {
             }
         });
         let cookie = auth.cookie.clone();
+        let confirmed = self.store.account.yt.confirmed_likes();
         cx.spawn(async move |this, cx| {
             let report = off_thread(move || {
                 let it = InnerTube::default().with_auth(auth);
-                sync_library(&library, &it, req, &|step| {
-                    *shared.lock().unwrap_or_else(|e| e.into_inner()) = step.to_owned();
-                })
+                let hooks = SyncHooks {
+                    progress: &|step| {
+                        *shared.lock().unwrap_or_else(|e| e.into_inner()) = step.to_owned();
+                    },
+                    changed: &|| wrote.store(true, Ordering::Relaxed),
+                };
+                sync_library(&library, &it, req, &confirmed, &hooks)
             })
             .await;
             drop(ticker);
@@ -937,6 +979,8 @@ impl MusicApp {
 #[derive(Default, Debug)]
 struct SyncReport {
     liked: usize,
+    /// Likes taken from playlist rows (songs `LM` lists under another id).
+    liked_from_rows: usize,
     /// The liked songs were synced.
     liked_ok: bool,
     /// Local likes removed because YouTube no longer lists them.
@@ -952,12 +996,13 @@ struct SyncReport {
 
 impl SyncReport {
     fn summary(&self, kind: SyncKind) -> String {
+        let liked = self.liked + self.liked_from_rows;
         if kind == SyncKind::Liked {
-            return tp!("account.sync.liked", self.liked);
+            return tp!("account.sync.liked", liked);
         }
         t!(
             "account.sync.summary",
-            liked = tp!("account.sync.liked", self.liked),
+            liked = tp!("account.sync.liked", liked),
             songs = tp!("account.sync.songs", self.songs),
             albums = tp!("account.sync.albums", self.albums),
             artists = tp!("account.sync.artists", self.artists),
@@ -987,9 +1032,22 @@ fn all_items(
 /// A playlist's rows: track + `setVideoId`.
 type Rows = Vec<(Track, Option<String>)>;
 
+/// A playlist as the sync mirrors it.
+struct RemoteRows {
+    editable: bool,
+    thumbnail: Option<String>,
+    rows: Rows,
+    /// The account's ratings the rows' like buttons show (trusted ones only).
+    ratings: Vec<(Track, Rating)>,
+}
+
 /// Playlist rows with their `setVideoId`s, following continuations.
-fn playlist_rows(it: &InnerTube, playlist_id: &str) -> Result<(bool, Option<String>, Rows)> {
+fn playlist_rows(it: &InnerTube, playlist_id: &str) -> Result<RemoteRows> {
     let mut page = it.playlist(playlist_id)?;
+    let mut ratings: Vec<(Track, Rating)> = page
+        .trusted_ratings()
+        .map(|(t, r)| (t.clone(), r))
+        .collect();
     let mut rows: Rows = page
         .tracks
         .drain(..)
@@ -1001,11 +1059,17 @@ fn playlist_rows(it: &InnerTube, playlist_id: &str) -> Result<(bool, Option<Stri
         && pages < MAX_PAGES
     {
         let more = it.playlist_continuation(&token)?;
+        ratings.extend(more.trusted_ratings().map(|(t, r)| (t.clone(), r)));
         rows.extend(more.tracks.into_iter().map(|e| (e.track, e.set_video_id)));
         continuation = more.continuation;
         pages += 1;
     }
-    Ok((page.editable, page.playlist.thumbnail_url, rows))
+    Ok(RemoteRows {
+        editable: page.editable,
+        thumbnail: page.playlist.thumbnail_url,
+        rows,
+        ratings,
+    })
 }
 
 /// Port of ArchiveTune's `SyncUtils`: YouTube is the source of truth for liked songs,
@@ -1015,13 +1079,17 @@ fn playlist_rows(it: &InnerTube, playlist_id: &str) -> Result<(bool, Option<Stri
 ///
 /// Ratings still queued for YouTube are sent first; those that stay queued (offline)
 /// win over YouTube's list. Unless `authoritative`, an empty or truncated liked list
-/// unlikes nothing (ArchiveTune: "Remote playlist is empty" → skip).
+/// unlikes nothing (ArchiveTune: "Remote playlist is empty" → skip). A local like
+/// the list leaves out is asked about before it goes (see [`VERIFY_UNLIKES`]), and
+/// the likes playlist rows show are taken too: YouTube Music's own hearts.
 fn sync_library(
     lib: &Library,
     it: &InnerTube,
     req: SyncRequest,
-    progress: &dyn Fn(&str),
+    confirmed: &Mutex<HashMap<String, i64>>,
+    hooks: &SyncHooks<'_>,
 ) -> SyncReport {
+    let progress = hooks.progress;
     let mut report = SyncReport::default();
     let now = now_ms();
     let fail = |what: &str, e: music_core::Error, report: &mut SyncReport| {
@@ -1058,7 +1126,31 @@ fn sync_library(
         Ok((tracks, continuation.is_none()))
     }) {
         Ok((tracks, complete)) => {
-            let result = apply_liked(lib, &tracks, complete, req.authoritative, now);
+            let mut asked = 0;
+            let mut keep = |id: &str| {
+                let lock = || confirmed.lock().unwrap_or_else(|e| e.into_inner());
+                if lock().get(id).is_some_and(|t| now - t < CONFIRMED_FOR) {
+                    return true;
+                }
+                if asked >= VERIFY_UNLIKES {
+                    return false;
+                }
+                asked += 1;
+                match it.like_status(id) {
+                    Ok(Some(Rating::Like)) => {
+                        lock().insert(id.to_owned(), now);
+                        true
+                    }
+                    Ok(Some(_)) => false,
+                    // No answer to go by: the like stays until one comes.
+                    Ok(None) => true,
+                    Err(e) => {
+                        eprintln!("music-gpui: like status of {id}: {e}");
+                        true
+                    }
+                }
+            };
+            let result = apply_liked(lib, &tracks, complete, req.authoritative, now, &mut keep);
             match result {
                 Ok(unliked) => {
                     report.liked = tracks.len();
@@ -1072,6 +1164,19 @@ fn sync_library(
     }
     if req.kind == SyncKind::Liked || report.auth_failed {
         return report;
+    }
+
+    // The playlists' names first (one request or a few): they show in the sidebar
+    // now rather than after every song, album and playlist row arrived, which takes
+    // minutes on a big library. Their songs come at the end.
+    progress(t!("account.sync.step.playlists"));
+    let listed = all_items(it, || it.library_playlists());
+    if let Ok(items) = &listed {
+        match add_new_playlists(lib, items) {
+            Ok(true) => (hooks.changed)(),
+            Ok(false) => {}
+            Err(e) => eprintln!("music-gpui: listing playlists: {e}"),
+        }
     }
 
     progress(t!("account.sync.step.songs"));
@@ -1184,17 +1289,10 @@ fn sync_library(
     }
 
     progress(t!("account.sync.step.playlists"));
-    match all_items(it, || it.library_playlists()) {
+    match listed {
         Ok(items) => {
             let mut remote = HashSet::new();
-            let playlists: Vec<_> = items
-                .into_iter()
-                .filter_map(|i| match i {
-                    // "Liked music" and "Episodes for later" are covered elsewhere.
-                    Item::Playlist(p) if p.playlist_id != "LM" && p.playlist_id != "SE" => Some(p),
-                    _ => None,
-                })
-                .collect();
+            let playlists: Vec<_> = account_playlists(&items).collect();
             let total = playlists.len();
             // Last to first: YouTube lists the most recently active first, and each
             // mirror's `updated_at` is when it was synced, so the sidebar's "Recent"
@@ -1210,18 +1308,19 @@ fn sync_library(
                     title = p.title
                 ));
                 remote.insert(p.playlist_id.clone());
-                let result =
-                    playlist_rows(it, &p.playlist_id).and_then(|(editable, thumb, rows)| {
-                        let playlist = lib.upsert_remote_playlist(&RemotePlaylist {
-                            browse_id: p.playlist_id.clone(),
-                            name: p.title.clone(),
-                            thumbnail_url: p.thumbnail_url.clone().or(thumb),
-                            editable,
-                            song_count: Some(rows.len() as u32),
-                        })?;
-                        lib.replace_playlist_entries(&playlist.id, &rows)?;
-                        Ok(())
-                    });
+                let result = playlist_rows(it, &p.playlist_id).and_then(|r| {
+                    let playlist = lib.upsert_remote_playlist(&RemotePlaylist {
+                        browse_id: p.playlist_id.clone(),
+                        name: p.title.clone(),
+                        thumbnail_url: p.thumbnail_url.clone().or(r.thumbnail),
+                        editable: r.editable,
+                        song_count: Some(r.rows.len() as u32),
+                    })?;
+                    lib.replace_playlist_entries(&playlist.id, &r.rows)?;
+                    report.liked_from_rows += apply_row_likes(lib, &r.ratings, confirmed, now)?;
+                    (hooks.changed)();
+                    Ok(())
+                });
                 match result {
                     Ok(()) => report.playlists += 1,
                     Err(e) => fail(
@@ -1248,16 +1347,55 @@ fn sync_library(
     report
 }
 
+/// The account's playlists in a library listing, minus "Liked music" and "Episodes
+/// for later" (covered elsewhere).
+fn account_playlists(items: &[Item]) -> impl DoubleEndedIterator<Item = &PlaylistSummary> {
+    items.iter().filter_map(|i| match i {
+        Item::Playlist(p) if p.playlist_id != "LM" && p.playlist_id != "SE" => Some(p),
+        _ => None,
+    })
+}
+
+/// Mirrors, without songs yet, of the account's playlists the library doesn't have.
+/// Returns whether there were any.
+fn add_new_playlists(lib: &Library, items: &[Item]) -> Result<bool> {
+    let known: HashSet<String> = lib
+        .playlists(PlaylistSort::Name, false)?
+        .into_iter()
+        .filter_map(|p| p.browse_id)
+        .collect();
+    let mut added = false;
+    // Last to first, as the full pass does (the newest ends up first).
+    for p in account_playlists(items).rev() {
+        if known.contains(&p.playlist_id) {
+            continue;
+        }
+        lib.upsert_remote_playlist(&RemotePlaylist {
+            browse_id: p.playlist_id.clone(),
+            name: p.title.clone(),
+            thumbnail_url: p.thumbnail_url.clone(),
+            editable: false,
+            song_count: None,
+        })?;
+        added = true;
+    }
+    Ok(added)
+}
+
 /// Makes the local likes YouTube's `remote` list (newest first). Returns how many
 /// local likes were removed. A rating still queued for YouTube is kept as it is;
 /// local files keep their likes; with an empty (and not `authoritative`) or
 /// incomplete list nothing is unliked.
+///
+/// `keep(id)` is asked about each local like the list leaves out: `true` keeps it
+/// (YouTube still calls it liked, or couldn't say).
 fn apply_liked(
     lib: &Library,
     remote: &[Track],
     complete: bool,
     authoritative: bool,
     now: i64,
+    keep: &mut dyn FnMut(&str) -> bool,
 ) -> Result<usize> {
     let pending = lib.pending_rating_map()?;
     let waiting = |id: &str| pending.contains_key(id);
@@ -1277,12 +1415,50 @@ fn apply_liked(
     let mut unliked = 0;
     for song in local {
         let id = song.track.video_id.as_str();
-        if !song.track.is_local() && !ids.contains(id) && !waiting(id) {
+        if !song.track.is_local() && !ids.contains(id) && !waiting(id) && !keep(id) {
             lib.unlike(id)?;
             unliked += 1;
         }
     }
     Ok(unliked)
+}
+
+/// Likes the songs playlist rows show as liked (and dislikes the disliked ones),
+/// unless a rating for them still waits to be sent; "neither" is left to the liked
+/// list. Returns how many songs became liked.
+fn apply_row_likes(
+    lib: &Library,
+    ratings: &[(Track, Rating)],
+    confirmed: &Mutex<HashMap<String, i64>>,
+    now: i64,
+) -> Result<usize> {
+    if ratings.is_empty() {
+        return Ok(0);
+    }
+    let pending = lib.pending_rating_map()?;
+    let mut liked = 0;
+    for (track, rating) in ratings {
+        if track.is_local() || pending.contains_key(&track.video_id) {
+            continue;
+        }
+        match rating {
+            Rating::Like => {
+                confirmed
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(track.video_id.clone(), now);
+                if lib.rating(&track.video_id)? != Rating::Like {
+                    lib.set_liked_at(track, Some(now))?;
+                    liked += 1;
+                }
+            }
+            Rating::Dislike if lib.rating(&track.video_id)? != Rating::Dislike => {
+                lib.set_rating(track, Rating::Dislike)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(liked)
 }
 
 #[cfg(test)]
@@ -1568,6 +1744,11 @@ mod tests {
         }
     }
 
+    const NO_HOOKS: SyncHooks<'static> = SyncHooks {
+        progress: &|_| {},
+        changed: &|| {},
+    };
+
     fn liked_ids(lib: &Library) -> Vec<String> {
         let mut ids: Vec<String> = lib
             .songs(&SongQuery {
@@ -1586,7 +1767,6 @@ mod tests {
     /// (unless authoritative) an empty or truncated list.
     #[test]
     fn liked_songs_follow_youtube_with_guards() {
-        use music_core::innertube::Rating;
         let lib = Library::open_in_memory().unwrap();
         for id in ["stale", "kept-offline"] {
             lib.like(&song(id)).unwrap();
@@ -1609,10 +1789,16 @@ mod tests {
             .map(song)
             .collect();
         // Truncated list: likes are added, none removed.
-        assert_eq!(apply_liked(&lib, &remote, false, false, 100).unwrap(), 0);
+        assert_eq!(
+            apply_liked(&lib, &remote, false, false, 100, &mut |_| false).unwrap(),
+            0
+        );
         assert!(liked_ids(&lib).contains(&"stale".to_owned()));
         // Complete list: "stale" goes; the file and the queued ratings stay as they are.
-        assert_eq!(apply_liked(&lib, &remote, true, false, 100).unwrap(), 1);
+        assert_eq!(
+            apply_liked(&lib, &remote, true, false, 100, &mut |_| false).unwrap(),
+            1
+        );
         assert_eq!(
             liked_ids(&lib),
             ["file", "kept-offline", "new", "was-disliked"]
@@ -1624,10 +1810,97 @@ mod tests {
         assert!(at("new") > at("was-disliked"));
 
         // An empty answer from an automatic sync unlikes nothing; asked for, it does.
-        assert_eq!(apply_liked(&lib, &[], true, false, 200).unwrap(), 0);
+        assert_eq!(
+            apply_liked(&lib, &[], true, false, 200, &mut |_| false).unwrap(),
+            0
+        );
         assert_eq!(liked_ids(&lib).len(), 4);
-        assert_eq!(apply_liked(&lib, &[], true, true, 200).unwrap(), 2);
+        assert_eq!(
+            apply_liked(&lib, &[], true, true, 200, &mut |_| false).unwrap(),
+            2
+        );
         assert_eq!(liked_ids(&lib), ["file", "kept-offline"]);
+
+        // Left out of the list but still liked on YouTube (liked as its music video):
+        // only what `keep` lets go is unliked, and only the left-out likes are asked.
+        lib.like(&song("liked-as-video")).unwrap();
+        lib.like(&song("unliked-elsewhere")).unwrap();
+        let mut asked = Vec::new();
+        let mut keep = |id: &str| {
+            asked.push(id.to_owned());
+            id == "liked-as-video"
+        };
+        let remote = [song("new")];
+        assert_eq!(
+            apply_liked(&lib, &remote, true, true, 300, &mut keep).unwrap(),
+            1
+        );
+        asked.sort();
+        assert_eq!(asked, ["liked-as-video", "unliked-elsewhere"]);
+        assert_eq!(
+            liked_ids(&lib),
+            ["file", "kept-offline", "liked-as-video", "new"]
+        );
+    }
+
+    /// A full sync lists the account's playlists before their songs arrive: new ones
+    /// get an empty mirror, known ones are left for the full pass.
+    #[test]
+    fn new_playlists_are_listed_first() {
+        let lib = Library::open_in_memory().unwrap();
+        let item = |id: &str| {
+            Item::Playlist(PlaylistSummary {
+                playlist_id: id.into(),
+                title: format!("Playlist {id}"),
+                ..Default::default()
+            })
+        };
+        lib.upsert_remote_playlist(&RemotePlaylist {
+            browse_id: "PLknown".into(),
+            name: "Known".into(),
+            thumbnail_url: None,
+            editable: true,
+            song_count: Some(3),
+        })
+        .unwrap();
+        let items = [item("LM"), item("PLnew"), item("PLknown"), item("SE")];
+        assert!(add_new_playlists(&lib, &items).unwrap());
+        let mut names: Vec<String> = lib
+            .playlists(PlaylistSort::Name, false)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.name)
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Known", "Playlist PLnew"]);
+        assert!(!add_new_playlists(&lib, &items).unwrap(), "nothing new");
+    }
+
+    /// Playlist rows' likes are taken, except over queued ratings and local files;
+    /// "neither" is left to the liked list.
+    #[test]
+    fn row_likes_are_taken() {
+        let lib = Library::open_in_memory().unwrap();
+        lib.like(&song("already")).unwrap();
+        lib.like(&song("neither-on-row")).unwrap();
+        lib.queue_rating("queued", Rating::Indifferent).unwrap();
+        let mut file = song("file");
+        file.local_path = Some("/music/file.mp3".into());
+        let ratings = vec![
+            (song("recap"), Rating::Like),
+            (song("already"), Rating::Like),
+            (song("queued"), Rating::Like),
+            (file, Rating::Like),
+            (song("neither-on-row"), Rating::Indifferent),
+            (song("thumbs-down"), Rating::Dislike),
+        ];
+        let confirmed = Mutex::default();
+        assert_eq!(apply_row_likes(&lib, &ratings, &confirmed, 100).unwrap(), 1);
+        assert_eq!(liked_ids(&lib), ["already", "neither-on-row", "recap"]);
+        assert_eq!(lib.rating("thumbs-down").unwrap(), Rating::Dislike);
+        let mut confirmed: Vec<String> = confirmed.into_inner().unwrap().into_keys().collect();
+        confirmed.sort();
+        assert_eq!(confirmed, ["already", "recap"]);
     }
 
     /// A liked-songs-only sync against a fake music.youtube.com: queued ratings go
@@ -1669,12 +1942,32 @@ mod tests {
                     "browse" => format!("browse {}", body["browseId"].as_str().unwrap_or("?")),
                     other => format!(
                         "{other} {}",
-                        body["target"]["videoId"].as_str().unwrap_or("?")
+                        body["target"]["videoId"]
+                            .as_str()
+                            .or(body["videoId"].as_str())
+                            .unwrap_or("?")
                     ),
                 };
                 log.lock().unwrap().push(what.clone());
+                // YouTube's own like button for a song the liked list left out.
+                let like_button = |id: &str, status: &str| {
+                    serde_json::json!({
+                        "responseContext": { "serviceTrackingParams": [
+                            { "service": "GFEEDBACK", "params": [{ "key": "logged_in", "value": "1" }] }
+                        ] },
+                        "currentVideoEndpoint": { "watchEndpoint": { "videoId": id } },
+                        "playerOverlays": { "playerOverlayRenderer": { "actions": [
+                            { "likeButtonRenderer": { "likeStatus": status } }
+                        ] } }
+                    })
+                    .to_string()
+                };
                 let (status, json) = match what.as_str() {
                     "browse VLLM" => (200, fixture("liked_songs")),
+                    "next gone-from-youtube" => {
+                        (200, like_button("gone-from-youtube", "INDIFFERENT"))
+                    }
+                    "next liked-as-video" => (200, like_button("liked-as-video", "LIKE")),
                     w if w.starts_with("like/") => (200, "{}".to_owned()),
                     _ => (404, "{}".to_owned()),
                 };
@@ -1690,6 +1983,7 @@ mod tests {
             .with_auth(Auth::new(COOKIE));
         let lib = Library::open_in_memory().unwrap();
         lib.like(&song("gone-from-youtube")).unwrap();
+        lib.like(&song("liked-as-video")).unwrap();
         lib.queue_rating("offline-dislike", music_core::innertube::Rating::Dislike)
             .unwrap();
         let req = SyncRequest {
@@ -1697,15 +1991,25 @@ mod tests {
             authoritative: false,
             announce: false,
         };
-        let report = sync_library(&lib, &it, req, &|_| {});
+        let report = sync_library(&lib, &it, req, &Mutex::default(), &NO_HOOKS);
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert!(report.liked_ok);
         assert_eq!((report.liked, report.unliked), (2, 1));
-        assert_eq!(liked_ids(&lib), ["5NV6Rdv1a3I", "khnokW3Mw24"]);
-        assert!(lib.pending_ratings().unwrap().is_empty(), "delivered");
         assert_eq!(
-            *seen.lock().unwrap(),
-            ["like/dislike offline-dislike", "browse VLLM"]
+            liked_ids(&lib),
+            ["5NV6Rdv1a3I", "khnokW3Mw24", "liked-as-video"]
+        );
+        assert!(lib.pending_ratings().unwrap().is_empty(), "delivered");
+        let mut seen = seen.lock().unwrap().clone();
+        seen[2..].sort();
+        assert_eq!(
+            seen,
+            [
+                "like/dislike offline-dislike",
+                "browse VLLM",
+                "next gone-from-youtube",
+                "next liked-as-video"
+            ]
         );
     }
 
@@ -1718,7 +2022,13 @@ mod tests {
             authoritative: true,
             announce: true,
         };
-        let report = sync_library(&lib, &InnerTube::default(), full, &|_| {});
+        let report = sync_library(
+            &lib,
+            &InnerTube::default(),
+            full,
+            &Mutex::default(),
+            &NO_HOOKS,
+        );
         assert_eq!(report.errors.len(), 5, "{:?}", report.errors);
         assert_eq!(report.liked, 0);
         assert!(!report.liked_ok);
@@ -1726,7 +2036,13 @@ mod tests {
             kind: SyncKind::Liked,
             ..full
         };
-        let report = sync_library(&lib, &InnerTube::default(), liked, &|_| {});
+        let report = sync_library(
+            &lib,
+            &InnerTube::default(),
+            liked,
+            &Mutex::default(),
+            &NO_HOOKS,
+        );
         assert_eq!(report.errors.len(), 1, "only the liked songs");
     }
 
@@ -1813,7 +2129,7 @@ mod tests {
             authoritative: true,
             announce: true,
         };
-        let report = sync_library(&lib, &it, full, &|_| {});
+        let report = sync_library(&lib, &it, full, &Mutex::default(), &NO_HOOKS);
         assert!(report.auth_failed);
         assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
         assert!(report.errors[0].contains(t!("account.error.signed_out")));
@@ -1824,7 +2140,7 @@ mod tests {
         lib.queue_rating("v", music_core::innertube::Rating::Like)
             .unwrap();
         seen.lock().unwrap().clear();
-        let report = sync_library(&lib, &it, full, &|_| {});
+        let report = sync_library(&lib, &it, full, &Mutex::default(), &NO_HOOKS);
         assert!(report.auth_failed);
         assert_eq!(seen.lock().unwrap().len(), 1);
         assert_eq!(lib.pending_ratings().unwrap()[0].attempts, 0);

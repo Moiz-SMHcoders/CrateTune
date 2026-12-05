@@ -663,8 +663,17 @@ impl InnerTube {
         Ok(parse_new_cover(&resp))
     }
 
+    /// A browse only a signed-in account has. An answer YouTube marks as signed out
+    /// (the cookie lacks this account, or stopped working without a 401) is an
+    /// error: read as an empty library, it would unlike and remove everything.
     fn browse_authed(&self, browse_id: &str) -> Result<Value> {
-        self.post_authed("browse", json!({ "browseId": browse_id }))
+        let resp = self.post_authed("browse", json!({ "browseId": browse_id }))?;
+        if super::pages::logged_in(&resp) == Some(false) {
+            return Err(Error::Parse(format!(
+                "browse {browse_id}: YouTube answered as signed out"
+            )));
+        }
+        Ok(resp)
     }
 
     /// Name, e-mail/handle and avatar of the signed-in account.
