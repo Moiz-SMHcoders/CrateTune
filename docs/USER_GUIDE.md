@@ -713,10 +713,41 @@ such as ArchiveTune. It switches at once. In Material 3:
   *Icons only* becomes a Material navigation rail (80 px wide): a pill behind the
   current page's icon and every page's name under its icon.
 * Song rows are 72 px tall with 56 px covers (the *density* setting still scales them).
-  The playing song sits on a tinted pill. Cards and the player bar are flat, with no
-  shadows or divider lines. Switches are Material switches.
-
-The player screens (Now Playing, the mini player) keep their designs for now.
+  The playing song sits on a tinted pill. Cards are flat, with no shadows or divider
+  lines. Switches are Material switches: the thumb grows when you press it and slides
+  over when you flip it.
+* **Font**: the text is in **Poppins**, ArchiveTune's font, which comes with the app.
+  **Material font** (under Style, shown in Material 3) turns it off for the system font;
+  a font picked in Customize theme wins either way.
+* **Player bar**: it floats above the bottom of the window as a rounded bar (28 px
+  corners) on a raised surface, with the play button filled in the primary colour.
+  Its progress bar is Material's **wavy** one: the played part waves gently while the
+  song plays and settles into a flat line when you pause; the rest of the line is a
+  faint shade of the same colour, and there is no knob. Appearance → Now Playing →
+  **Seek bar** (shown in Material 3) picks *Wavy*, *Thick* (a 12 px bar) or *Simple* (a
+  thin line). A progress style chosen in Appearance → Player bar other than *Standard*
+  (Equalizer, Waveform…) keeps its own look.
+* **Mini player**: the bar, compact and lyrics layouts put the song in a rounded pill:
+  a round cover inside a wavy ring that fills as the song plays (hide the seek bar to
+  hide the ring), the title and artist in Material type, and round buttons with play /
+  pause filled in the primary colour. The card and turntable layouts take the same
+  colours, buttons and corners.
+* **Now Playing**: every design keeps its layout and its elements. Its colours come from
+  the cover, as on Android: the big play button is filled with the cover's primary
+  colour (round when paused, a rounded square while playing), previous and next sit on
+  tonal circles, the seek bar is the one picked above and the cover has rounder corners.
+* **Album, playlist and artist pages** open with ArchiveTune's header: the cover fills
+  it under a dark-to-background gradient, the title is large and bold in the middle,
+  and under it a pill-shaped **Play** button and round buttons for shuffle, radio, the
+  queue and downloads (their names show on hover).
+* **Motion** uses Material's curves and timings: the sidebar slides on the emphasized
+  curve (and the rail and the full sidebar cross-fade instead of jumping when the slide
+  ends), the pill behind the current page grows from its centre when you pick another
+  page (in the full sidebar it fades in), a new page fades in, colour changes take
+  450 ms, and Now Playing grows out of the player bar when it opens. Everything follows
+  Motion & effects → **Animations**: *Reduced* turns the movement into short fades (the
+  sidebar cross-fades in place, the pill fades in, the switch's thumb jumps while its
+  colours fade, the waves rest flat), *Off* makes every change instant.
 
 To try a theme without changing your settings, start the app with `MUSIC_THEME=nord`
 (or `--theme nord`): a preset (`midnight`), a base theme (`dark`, `black`, `dynamic`), a

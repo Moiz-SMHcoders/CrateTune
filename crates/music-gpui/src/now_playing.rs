@@ -61,6 +61,27 @@ const HIRES_KEEP: usize = 8;
 
 const OPEN: Spec = Spec::ms(320, ease_out_cubic);
 const CLOSE: Spec = Spec::ms(260, ease_in_out_cubic);
+/// Material 3: Now Playing grows out of the floating player bar (a container
+/// transform): 400 ms on the emphasized curve to open, 300 ms on the emphasized
+/// accelerate one (leaving) to close.
+fn open_spec() -> Spec {
+    if crate::m3::on() {
+        crate::m3::motion::spec(crate::m3::motion::MEDIUM4, crate::m3::motion::emphasized)
+    } else {
+        OPEN
+    }
+}
+
+fn close_spec() -> Spec {
+    if crate::m3::on() {
+        crate::m3::motion::spec(
+            crate::m3::motion::MEDIUM2,
+            crate::m3::motion::emphasized_accelerate,
+        )
+    } else {
+        CLOSE
+    }
+}
 const BACKDROP_FADE: Spec = Spec::ms(500, ease_in_out_cubic);
 const ICON_MORPH: Spec = Spec::ms(260, ease_out_cubic);
 /// Redraw interval of the glow background when nothing else animates.
@@ -280,7 +301,7 @@ impl MusicApp {
         self.ensure_lyrics(&track, cx);
         self.ensure_hires(&track, cx);
         self.np.open = true;
-        self.np.reveal.animate_to(1., OPEN, Instant::now());
+        self.np.reveal.animate_to(1., open_spec(), Instant::now());
         window.focus(&self.np.focus, cx);
         self.fullscreen_on_np_open(window, cx);
         cx.notify();
@@ -292,7 +313,7 @@ impl MusicApp {
         self.np.lyrics_view = false;
         self.np.queue_view = false;
         self.np.customize = false;
-        self.np.reveal.animate_to(0., CLOSE, Instant::now());
+        self.np.reveal.animate_to(0., close_spec(), Instant::now());
         window.focus(&self.focus, cx);
         self.fullscreen_on_np_close(window, cx);
         cx.notify();
@@ -687,7 +708,7 @@ impl MusicApp {
             .absolute()
             .left_0()
             // Reduced motion: a fade instead of the slide up.
-            .top(if crate::effects::ambient_motion() {
+            .top(if crate::effects::ambient_motion() && !crate::m3::on() {
                 top + viewport.height * (1. - reveal)
             } else {
                 top
@@ -708,7 +729,38 @@ impl MusicApp {
             .child(v_flex().absolute().inset_0().child(header).child(body))
             .children(viz_over)
             .children(self.render_np_customize(ElementView::Np(chosen), viewport, cx));
-        screen.into_any_element()
+        if !(crate::m3::on() && crate::m3::motion::moves()) || reveal >= 1. {
+            return screen.into_any_element();
+        }
+        // Material 3's container transform: a window onto the full screen that
+        // grows from the floating player bar's bounds to the whole area (the
+        // content stays put, so nothing is laid out again per frame); the
+        // content fades in over the first half.
+        use crate::components::player_bar::{BAR_HEIGHT, M3_INSET, m3_inner_height};
+        let window_h = viewport.height + top;
+        let lerp = |a: Pixels, b: Pixels| a + (b - a) * reveal;
+        let (from_left, from_top) = (px(M3_INSET.0), window_h - px(BAR_HEIGHT - M3_INSET.1));
+        let left = lerp(from_left, px(0.));
+        let clip_top = lerp(from_top, top);
+        let width = lerp(viewport.width - from_left * 2., viewport.width);
+        let height = lerp(px(m3_inner_height()), viewport.height);
+        div()
+            .absolute()
+            .left(left)
+            .top(clip_top)
+            .w(width)
+            .h(height)
+            .overflow_hidden()
+            .child(
+                div()
+                    .absolute()
+                    .left(-left)
+                    .top(-clip_top)
+                    .w(viewport.width)
+                    .h(window_h)
+                    .child(screen),
+            )
+            .into_any_element()
     }
 
     /// What the header shows (it is a cached [`Snapshot`] view: the menus and

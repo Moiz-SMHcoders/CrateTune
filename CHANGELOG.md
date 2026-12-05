@@ -20,6 +20,20 @@ versions follow [SemVer](https://semver.org/).
   highlights, and the icon rail becomes a Material navigation rail (a pill behind the
   icon, its label underneath). Switches are Material switches. Light and dark, Pure
   black and the contrast setting all work with it.
+  The player screens follow ArchiveTune too: the **player bar** floats as a rounded bar
+  with a filled play button and Material's **wavy progress bar** (it waves while
+  playing and rests flat when paused; *Thick* and *Simple* in Appearance → Now Playing →
+  **Seek bar**); the **mini player** shows the song in a rounded pill, with a round
+  cover inside a wavy progress ring; **Now Playing** takes its colours from the cover,
+  with a big filled play button that turns from round to a rounded square while playing
+  and tonal previous / next buttons; album, playlist and artist pages open with
+  ArchiveTune's full-cover header and a pill-shaped Play button. The text is in
+  ArchiveTune's font, **Poppins** (it comes with the app; **Material font** turns it
+  off). Motion uses Material's emphasized curves and timings: the sidebar's slide (the
+  rail and the full sidebar now cross-fade instead of jumping), the navigation pill
+  growing from its centre, page changes, colour changes, the switch's thumb, and Now
+  Playing growing out of the player bar. All of it follows the Animations setting
+  (Reduced: fades, Off: instant) and asks for frames only while it moves.
 
 ### Changed
 

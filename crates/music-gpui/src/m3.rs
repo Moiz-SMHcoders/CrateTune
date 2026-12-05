@@ -345,7 +345,6 @@ pub fn font_family(cx: &mut App) -> gpui::SharedString {
 /// switch and Now Playing's container transform. Every spec goes through
 /// [`spec`], so the motion level (`effects.rs`: Reduced caps it, Off makes it
 /// instant) and `MUSIC_NO_TRANSITIONS` apply.
-#[allow(dead_code)] // (the motion of step 3 uses the rest)
 pub mod motion {
     use std::time::Duration;
 

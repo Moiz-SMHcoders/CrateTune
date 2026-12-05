@@ -2450,6 +2450,7 @@ item's ACL is tied to the binary). Secrets are never logged.
 | `MUSIC_NO_CULL=1` | build every page section on every frame, as before `components/cull.rs` (measuring what culling saves; `scripts/perf-frames.sh` must fail with it) |
 | `MUSIC_NO_TRANSITIONS=1` | switch dynamic colours at once (no 400 ms cross-fade) |
 | `MUSIC_REDUCE_MOTION=1\|0` | pretend the OS asks for reduced motion (or doesn't); Animations → System follows it |
+| `MUSIC_ANIMATION_SCALE=10` | stretch every transition with full motion by that factor (like Android's "Animator duration scale"), to check motion frame by frame |
 | `MUSIC_REDUCE_TRANSPARENCY=1\|0` | pretend the OS asks for reduced transparency (or doesn't): window backgrounds and the translucent sidebar go opaque |
 | `MUSIC_BAR_SPECTRUM_DUMP=1` | print the player bar analyzer's band statistics once a second (tuning the Equalizer style) |
 | `MUSIC_MALLOC=system` | keep macOS's default allocator behaviour (no re-exec with `MallocSpaceEfficient=1`, see `memory.rs`; for comparisons) |

@@ -113,9 +113,18 @@ impl MusicApp {
     /// A navigation opened another page: fade it in (when enabled).
     pub(crate) fn start_page_transition(&mut self) {
         if crate::effects::page_transitions() {
-            self.look
-                .page_in
-                .animate_from(0., 1., PAGE_IN, Instant::now());
+            // Material 3: the incoming half of a fade-through (M3's route change
+            // pattern; GPUI can't scale a subtree, so no 92 % → 100 % zoom),
+            // 250 ms on the emphasized decelerate curve.
+            let spec = if crate::m3::on() {
+                crate::m3::motion::spec(
+                    crate::m3::motion::MEDIUM1,
+                    crate::m3::motion::emphasized_decelerate,
+                )
+            } else {
+                PAGE_IN
+            };
+            self.look.page_in.animate_from(0., 1., spec, Instant::now());
         }
     }
 
