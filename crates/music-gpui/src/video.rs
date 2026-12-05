@@ -386,8 +386,12 @@ impl MusicApp {
     }
 
     /// When the video drawn by this render wants the next one.
+    /// Also Material 3's seek bar's (`now_playing.rs`, same mechanism).
     pub(crate) fn take_video_wake(&self) -> Option<Instant> {
-        self.video.wake.take()
+        match (self.video.wake.take(), self.np.seek_wake.take()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 
     /// The Now Playing button: video ↔ artwork for this session.

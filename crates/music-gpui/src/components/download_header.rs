@@ -162,13 +162,21 @@ pub fn download_button(
                 }
                 _ => t!("downloads.header.download_all").to_owned(),
             };
-            Button::new(SharedString::from(format!("{id}-download-all")))
-                .outline()
-                .small()
+            let button = Button::new(SharedString::from(format!("{id}-download-all")))
                 .icon(Lucide::Download)
-                .label(label)
-                .on_click(move |_, window, cx| start(window, cx))
-                .into_any_element()
+                .on_click(move |_, window, cx| start(window, cx));
+            if crate::m3::on() {
+                // Material 3: a round tonal button beside the hero's others.
+                button
+                    .secondary()
+                    .w(px(52.))
+                    .h(px(52.))
+                    .rounded(px(999.))
+                    .tooltip(label)
+                    .into_any_element()
+            } else {
+                button.outline().small().label(label).into_any_element()
+            }
         }
         HeaderDownloadState::Downloading { done, total } => {
             let list = tracks.clone();

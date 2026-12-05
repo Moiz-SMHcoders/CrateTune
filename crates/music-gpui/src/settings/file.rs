@@ -335,6 +335,8 @@ pub struct AppearanceConfig {
     /// Top-bar buttons left out (`look_prefs::BAR_BUTTONS` keys).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hidden_bar_buttons: Vec<String>,
+    /// Material 3: the text in Poppins, ArchiveTune's font (bundled; `m3.rs`).
+    pub m3_font: bool,
 }
 
 impl Default for AppearanceConfig {
@@ -350,6 +352,7 @@ impl Default for AppearanceConfig {
             app_icon: Default::default(),
             window_controls: Default::default(),
             hidden_bar_buttons: Vec::new(),
+            m3_font: true,
         }
     }
 }

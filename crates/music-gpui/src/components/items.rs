@@ -803,6 +803,21 @@ pub fn hero(h: Hero, cx: &mut App) -> AnyElement {
         actions,
         description,
     } = h;
+    if let Some(r) = crate::m3::Roles::get(cx).copied() {
+        return m3_hero(
+            Hero {
+                art,
+                round,
+                kind,
+                title,
+                lines,
+                actions,
+                description,
+            },
+            &r,
+            cx,
+        );
+    }
     let side = px(196.);
     // Motion & effects → Artwork-coloured page headers: a gradient in the
     // cover's main colour behind the header, darkened (lightened in light
@@ -891,6 +906,131 @@ pub fn hero(h: Hero, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
+/// The Material 3 header's height (cover area, and three lines of description
+/// under it when there is one).
+const M3_HERO: f32 = 400.;
+
+/// A list page's header slot (its top padding included): `classic` in the
+/// CrateTune style, room for the Material 3 header in that style.
+pub fn hero_height(described: bool, classic: f32) -> f32 {
+    if crate::m3::on() {
+        24. + M3_HERO + if described { 16. + 72. } else { 0. } + 8.
+    } else {
+        classic
+    }
+}
+
+/// Material 3: ArchiveTune's `MediaDetailHero`. The cover fills the header
+/// (cropped), under its gradient: black at 42 % at the top fading out by 18 %,
+/// clear to 42 %, then the surface at 78 % by 72 % and opaque at the bottom.
+/// Over it, centred: the kind and detail lines, the title in Headline Large
+/// bold, and the actions (a filled 56 px pill Play, 52 px round tonal buttons).
+/// The content is white on a dark surface, on-surface on a light one.
+fn m3_hero(h: Hero, r: &crate::m3::Roles, cx: &mut App) -> AnyElement {
+    use crate::m3::{M3Text as _, TypeRole};
+    use gpui::{linear_color_stop, linear_gradient, relative};
+    let Hero {
+        art,
+        kind,
+        title,
+        lines,
+        actions,
+        description,
+        ..
+    } = h;
+    let surface = r.surface;
+    let content = if r.dark { gpui::white() } else { r.on_surface };
+    let corner = px(crate::m3::GRID_ART_RADIUS);
+    // The 480 px cover (the header's own request) stretched over the header.
+    let cover = art.map(|url| {
+        artwork(Some(url), px(480.), corner, cx)
+            .absolute()
+            .inset_0()
+            .size_full()
+    });
+    let band = |top: f32, height: f32, from: gpui::Hsla, to: gpui::Hsla| {
+        div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .top(relative(top))
+            .h(relative(height))
+            .bg(linear_gradient(
+                180.,
+                linear_color_stop(from, 0.),
+                linear_color_stop(to, 1.),
+            ))
+    };
+    let black = gpui::black();
+    v_flex()
+        .w_full()
+        .gap_4()
+        .child(
+            div()
+                .relative()
+                .w_full()
+                .h(px(M3_HERO))
+                .rounded(corner)
+                .bg(r.surface_container_high)
+                .children(cover)
+                .child(band(0., 0.18, black.opacity(0.42), black.opacity(0.)))
+                .child(band(0.42, 0.30, surface.opacity(0.), surface.opacity(0.78)))
+                .child(band(0.72, 0.281, surface.opacity(0.78), surface))
+                .child(
+                    v_flex()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .px_6()
+                        .pb_6()
+                        .items_center()
+                        .text_color(content)
+                        .child(
+                            div()
+                                .m3_text(TypeRole::LabelMedium)
+                                .text_color(content.opacity(0.62))
+                                .child(kind),
+                        )
+                        .child(
+                            div()
+                                .max_w(px(720.))
+                                .text_center()
+                                .m3_text(TypeRole::HeadlineLarge)
+                                .font_weight(FontWeight::BOLD)
+                                .line_clamp(2)
+                                .child(title),
+                        )
+                        .children(lines.into_iter().map(|line| {
+                            div()
+                                .pt_1()
+                                .m3_text(TypeRole::BodyMedium)
+                                .text_color(content.opacity(0.76))
+                                .child(line)
+                        }))
+                        .child(
+                            h_flex()
+                                .pt_4()
+                                .gap_3()
+                                .items_center()
+                                .justify_center()
+                                .flex_wrap()
+                                .children(actions),
+                        ),
+                ),
+        )
+        .children(description.filter(|d| !d.trim().is_empty()).map(|d| {
+            let d = d.split_whitespace().collect::<Vec<_>>().join(" ");
+            div()
+                .max_w(px(820.))
+                .m3_text(TypeRole::BodyLarge)
+                .text_color(r.on_surface_variant)
+                .line_clamp(3)
+                .child(d)
+        }))
+        .into_any_element()
+}
+
 /// Strongest opacity of an artwork-coloured header.
 const HEADER_ALPHA: f32 = 0.9;
 
@@ -902,6 +1042,31 @@ pub fn action_button(
     primary: bool,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
+    // Material 3 (ArchiveTune's media hero): Play as a filled 56 px pill with
+    // its label, the rest as 52 px round tonal icon buttons (the label as tip).
+    if crate::m3::on() {
+        let button = Button::new(id)
+            .rounded(px(999.))
+            .on_click(move |_, window, cx| on_click(window, cx));
+        return if primary {
+            button
+                .primary()
+                .h(px(56.))
+                .px_6()
+                .icon(gpui_component::Icon::new(icon).size(px(22.)))
+                .label(label)
+                .font_weight(FontWeight::BOLD)
+                .into_any_element()
+        } else {
+            button
+                .secondary()
+                .w(px(52.))
+                .h(px(52.))
+                .icon(gpui_component::Icon::new(icon).size(px(22.)))
+                .tooltip(label)
+                .into_any_element()
+        };
+    }
     Button::new(id)
         .label(label)
         .icon(icon)

@@ -3,3 +3,7 @@ settings.appearance.style = Kiểu
 settings.appearance.style_note = Giao diện riêng của {app}, hoặc Material 3 như trên Android: màu từ màu nhấn hoặc ảnh bìa (Material You), hình dạng tròn hơn, chữ và điều khiển Material.
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Phông Material
+settings.appearance.m3_font_note = Văn bản bằng Poppins, phông chữ của ứng dụng Android (có sẵn). Tắt: phông hệ thống hoặc phông đã chọn trong Tùy chỉnh chủ đề.
+settings.appearance.m3_seek = Thanh tua
+settings.appearance.m3_seek_note = Trong kiểu Material 3, ở Đang phát và thanh trình phát: một làn sóng khi phát, phẳng lại khi tạm dừng, một thanh dày hoặc một đường mảnh.

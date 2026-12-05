@@ -3,3 +3,7 @@ settings.appearance.style = Stijl
 settings.appearance.style_note = Het eigen uiterlijk van {app}, of Material 3 zoals op Android: kleuren uit je accentkleur of de hoes (Material You), rondere vormen, Material-tekst en -bediening.
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Material-lettertype
+settings.appearance.m3_font_note = De tekst in Poppins, het lettertype van de Android-app (meegeleverd). Uit: het systeemlettertype of het lettertype gekozen in Thema aanpassen.
+settings.appearance.m3_seek = Voortgangsbalk
+settings.appearance.m3_seek_note = In de Material 3-stijl, in Nu aan het spelen en de spelerbalk: een golf tijdens het afspelen die plat wordt bij pauze, een dikke balk of een dunne lijn.

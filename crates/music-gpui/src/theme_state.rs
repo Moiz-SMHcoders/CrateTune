@@ -51,6 +51,7 @@ impl MusicApp {
         let mut look = Look {
             choice: settings.appearance.theme,
             style: settings.appearance.style,
+            m3_font: settings.appearance.m3_font,
             light: settings.appearance.mode.is_light(theme::system_is_light()),
             font_scale: settings.appearance.font_scale,
             custom: settings.custom_theme.clone(),

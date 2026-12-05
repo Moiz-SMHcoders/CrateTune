@@ -41,15 +41,11 @@ const FOOTER_HEIGHT: f32 = 72.;
 const PREFETCH_ROWS: usize = 8;
 
 fn header_height(page: &PodcastData) -> f32 {
-    if page
+    let described = page
         .description
         .as_ref()
-        .is_some_and(|d| !d.trim().is_empty())
-    {
-        340.
-    } else {
-        268.
-    }
+        .is_some_and(|d| !d.trim().is_empty());
+    crate::components::items::hero_height(described, if described { 340. } else { 268. })
 }
 
 /// "4d ago · 2:43:00".

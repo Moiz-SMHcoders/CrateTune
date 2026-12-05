@@ -309,6 +309,150 @@ pub trait M3Text: Styled + Sized {
 
 impl<T: Styled + Sized> M3Text for T {}
 
+// ---- font ---------------------------------------------------------------------------
+
+/// The bundled Poppins (ArchiveTune's `res/font/poppins.ttf` is the Regular;
+/// Medium, SemiBold and Bold are the same family's from Google Fonts, so the
+/// type scale's weights don't fall back to Regular: GPUI doesn't synthesize
+/// bold). SIL Open Font License 1.1, `fonts/OFL.txt`.
+const POPPINS: [&[u8]; 4] = [
+    include_bytes!("../fonts/Poppins-Regular.ttf"),
+    include_bytes!("../fonts/Poppins-Medium.ttf"),
+    include_bytes!("../fonts/Poppins-SemiBold.ttf"),
+    include_bytes!("../fonts/Poppins-Bold.ttf"),
+];
+
+/// The Material font's family, registered with the text system on first use
+/// (~630 KB, only once the Material 3 style with its font is on).
+pub fn font_family(cx: &mut App) -> gpui::SharedString {
+    static ADDED: AtomicBool = AtomicBool::new(false);
+    if !ADDED.swap(true, Ordering::Relaxed) {
+        let fonts = POPPINS
+            .iter()
+            .map(|b| std::borrow::Cow::Borrowed(*b))
+            .collect();
+        if let Err(e) = cx.text_system().add_fonts(fonts) {
+            eprintln!("music-gpui: Material 3 font: {e}");
+        }
+    }
+    "Poppins".into()
+}
+
+// ---- motion -------------------------------------------------------------------------
+
+/// The M3 motion tokens (easing and duration), applied in the Material 3 style to
+/// the sidebar slide, the rail's pill, page changes, the colour cross-fade, the
+/// switch and Now Playing's container transform. Every spec goes through
+/// [`spec`], so the motion level (`effects.rs`: Reduced caps it, Off makes it
+/// instant) and `MUSIC_NO_TRANSITIONS` apply.
+#[allow(dead_code)] // (the motion of step 3 uses the rest)
+pub mod motion {
+    use std::time::Duration;
+
+    use crate::anim::Spec;
+
+    /// A CSS `cubic-bezier(x1, y1, x2, y2)` at `t` (0..=1): Newton steps on
+    /// x(s) = t, then bisection if they stall; returns y(s).
+    pub fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
+        if t <= 0. {
+            return 0.;
+        }
+        if t >= 1. {
+            return 1.;
+        }
+        // B(s) = 3(1-s)^2 s p1 + 3(1-s) s^2 p2 + s^3.
+        let bez = |s: f32, p1: f32, p2: f32| {
+            let u = 1. - s;
+            3. * u * u * s * p1 + 3. * u * s * s * p2 + s * s * s
+        };
+        let slope = |s: f32, p1: f32, p2: f32| {
+            let u = 1. - s;
+            3. * u * u * p1 + 6. * u * s * (p2 - p1) + 3. * s * s * (1. - p2)
+        };
+        let mut s = t;
+        for _ in 0..8 {
+            let err = bez(s, x1, x2) - t;
+            if err.abs() < 1e-5 {
+                return bez(s, y1, y2);
+            }
+            let d = slope(s, x1, x2);
+            if d.abs() < 1e-6 {
+                break;
+            }
+            s = (s - err / d).clamp(0., 1.);
+        }
+        let (mut lo, mut hi) = (0f32, 1f32);
+        s = t;
+        for _ in 0..30 {
+            let x = bez(s, x1, x2);
+            if (x - t).abs() < 1e-5 {
+                break;
+            }
+            if x < t {
+                lo = s;
+            } else {
+                hi = s;
+            }
+            s = (lo + hi) / 2.;
+        }
+        bez(s, y1, y2)
+    }
+
+    /// M3 emphasized easing (the web token `cubic-bezier(0.2, 0, 0, 1)`; also
+    /// M3's "standard"), for movement that starts and ends on screen.
+    pub fn emphasized(t: f32) -> f32 {
+        cubic_bezier(0.2, 0., 0., 1., t)
+    }
+
+    /// M3 emphasized decelerate `cubic-bezier(0.05, 0.7, 0.1, 1)`: entering.
+    pub fn emphasized_decelerate(t: f32) -> f32 {
+        cubic_bezier(0.05, 0.7, 0.1, 1., t)
+    }
+
+    /// M3 emphasized accelerate `cubic-bezier(0.3, 0, 0.8, 0.15)`: leaving.
+    pub fn emphasized_accelerate(t: f32) -> f32 {
+        cubic_bezier(0.3, 0., 0.8, 0.15, t)
+    }
+
+    /// M3 durations (ms): short 1–4, medium 1–4, long 1–4.
+    pub const SHORT4: u64 = 200;
+    pub const MEDIUM1: u64 = 250;
+    pub const MEDIUM2: u64 = 300;
+    pub const MEDIUM4: u64 = 400;
+    pub const LONG1: u64 = 450;
+
+    /// A fixed moment the waves' phases count from.
+    pub fn epoch() -> std::time::Instant {
+        static AT: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        *AT.get_or_init(std::time::Instant::now)
+    }
+
+    /// `MUSIC_NO_TRANSITIONS=1` (the smoke test, screenshots): no M3 motion.
+    pub fn disabled() -> bool {
+        static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *OFF.get_or_init(|| std::env::var_os("MUSIC_NO_TRANSITIONS").is_some())
+    }
+
+    /// An M3 transition of `ms` with `easing` (instant with `MUSIC_NO_TRANSITIONS`;
+    /// `Tween` applies the motion level).
+    pub fn spec(ms: u64, easing: crate::anim::Easing) -> Spec {
+        Spec::ms(if disabled() { 0 } else { ms }, easing)
+    }
+
+    /// Movement may play (full motion); with Reduced it becomes a fade, with Off
+    /// a cut.
+    pub fn moves() -> bool {
+        !disabled() && crate::effects::ambient_motion()
+    }
+
+    /// `ms` as the motion level plays it (for code that times itself).
+    pub fn duration(ms: u64) -> Duration {
+        crate::effects::motion()
+            .adjust(spec(ms, crate::anim::linear))
+            .duration
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -372,6 +516,31 @@ mod tests {
             contrast(high.on_surface_variant, high.surface)
                 > contrast(std.on_surface_variant, std.surface)
         );
+    }
+
+    #[test]
+    fn m3_easings() {
+        use super::motion::*;
+        for f in [emphasized, emphasized_decelerate, emphasized_accelerate] {
+            assert_eq!(f(0.), 0.);
+            assert_eq!(f(1.), 1.);
+            let mut last = 0.;
+            for i in 0..=50 {
+                let v = f(i as f32 / 50.);
+                assert!(v >= last - 1e-4, "monotonic");
+                last = v;
+            }
+        }
+        // cubic-bezier(0.2, 0, 0, 1) at x = 0.5: s ≈ 0.782, y = 3(1 - s)s² + s³ ≈ 0.878.
+        assert!(
+            (emphasized(0.5) - 0.878).abs() < 0.005,
+            "{}",
+            emphasized(0.5)
+        );
+        // Decelerate is ahead of accelerate everywhere inside.
+        assert!(emphasized_decelerate(0.3) > emphasized_accelerate(0.3));
+        // The linear curve.
+        assert!((cubic_bezier(0.25, 0.25, 0.75, 0.75, 0.37) - 0.37).abs() < 1e-3);
     }
 
     #[test]

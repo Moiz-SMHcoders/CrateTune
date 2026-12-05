@@ -3,3 +3,7 @@ settings.appearance.style = शैली
 settings.appearance.style_note = {app} का अपना रूप, या Android जैसा Material 3: आपके एक्सेंट रंग या आर्टवर्क से रंग (Material You), ज़्यादा गोल आकार, Material टाइप और नियंत्रण।
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Material फ़ॉन्ट
+settings.appearance.m3_font_note = टेक्स्ट Poppins में, Android ऐप का फ़ॉन्ट (साथ में शामिल)। बंद: सिस्टम फ़ॉन्ट, या थीम कस्टमाइज़ करें में चुना गया फ़ॉन्ट।
+settings.appearance.m3_seek = सीक बार
+settings.appearance.m3_seek_note = Material 3 स्टाइल में, अभी चल रहा और प्लेयर बार में: चलते समय एक लहर जो रुकने पर सपाट हो जाती है, एक मोटी पट्टी या एक पतली रेखा।

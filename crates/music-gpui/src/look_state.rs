@@ -74,6 +74,8 @@ pub fn sidebar_material() -> Option<gpui::WindowBackgroundAppearance> {
 /// Artwork colours are needed (extracted once per artwork, on a worker).
 pub fn wants_art_colors(s: &Settings) -> bool {
     s.appearance.theme == ThemeChoice::Dynamic
+        // Material 3: Now Playing's scheme comes from the cover.
+        || s.appearance.style == crate::settings::look_prefs::UiStyle::Material
         || s.player_bar.background_effect
         || s.app_look.effective(&s.player_bar).style
             != crate::settings::look_prefs::AppLookStyle::Off

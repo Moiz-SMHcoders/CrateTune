@@ -3,3 +3,7 @@ settings.appearance.style = Style
 settings.appearance.style_note = {app}'s own look, or Material 3 as on Android: colours from your accent or the artwork (Material You), rounder shapes, Material type and controls.
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Material font
+settings.appearance.m3_font_note = The text in Poppins, the font of the Android app (bundled). Off: the system font, or the font picked in Customize theme.
+settings.appearance.m3_seek = Seek bar
+settings.appearance.m3_seek_note = In the Material 3 style, in Now Playing and the player bar: a wave while playing that rests flat when paused, a thick bar or a thin line.

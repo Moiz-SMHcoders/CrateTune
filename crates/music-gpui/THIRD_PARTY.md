@@ -132,3 +132,14 @@ Apache-2.0). No file was copied; the rules below were re-implemented in Rust.
 | `src/settings/sidebar_prefs.rs` (`arrange`, `SidebarPlaylists::drag`) | Zuno `src/ui/components/sidebarLibrary.ts` (`sortLibraryEntries`: Recent / Name / Custom, Liked pinned first in the computed orders but not in the custom one, stable ties, numeric and accent-insensitive names; `canReorderLibrary`) | A drag switches to the custom order (instead of being refused in the others); pins of our own come before every order. |
 | `src/glass.rs` (`NativeMaterial::BlurRadius`) | refryt `crates/refryt/src/blur.rs` (macOS: `CGSSetWindowBackgroundBlurRadius` on the window number, radius 30; Windows: `DWMSBT_TRANSIENTWINDOW`) | Light / Medium / Strong radii (8 / 24 / 60) next to GPUI's own blur view; Windows 11's acrylic as a background of its own after GPUI's Mica. |
 | `src/glass.rs` (`resolve`) | refryt `crates/refryt/src/theme.rs` (`Palette::with_opacity`: surfaces solved so each composites to its own level over the window) | Per-surface opacities painted straight over the desktop, each raised by our readable floor, with a tint. |
+
+## Poppins (Material 3 font)
+
+`fonts/Poppins-Regular.ttf` is ArchiveTune's `app/src/main/res/font/poppins.ttf`;
+`fonts/Poppins-Medium.ttf`, `Poppins-SemiBold.ttf` and `Poppins-Bold.ttf` are the same
+family's other weights from Google Fonts (`ofl/poppins`), so the Material type scale's
+weights don't fall back to Regular. Copyright 2020 The Poppins Project Authors
+(<https://github.com/itfoundry/Poppins>), licensed under the **SIL Open Font License,
+Version 1.1**; the license text is [`fonts/OFL.txt`](fonts/OFL.txt). The fonts are
+embedded unchanged and registered with the text system only while the Material 3 style
+uses them (`src/m3.rs`).

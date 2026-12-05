@@ -777,6 +777,10 @@ impl SettingsPanel {
         self.update_now_playing(cx, |n| n.portrait = portrait);
     }
 
+    pub fn set_m3_seek(&mut self, seek: super::look_prefs::M3Seek, cx: &mut Context<Self>) {
+        self.update_now_playing(cx, |n| n.m3_seek = seek);
+    }
+
     pub fn set_turntable_spin(&mut self, look: crate::turntable::SpinLook, cx: &mut Context<Self>) {
         self.update_now_playing(cx, |n| n.turntable_spin = look);
     }

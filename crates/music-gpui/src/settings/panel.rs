@@ -783,6 +783,15 @@ impl SettingsPanel {
         }
     }
 
+    /// Appearance → Theme → "Material font" (Poppins in the Material 3 style).
+    pub fn set_m3_font(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.settings.appearance.m3_font != on {
+            self.settings.appearance.m3_font = on;
+            cx.emit(SettingsEvent::Appearance);
+            self.changed(false, cx);
+        }
+    }
+
     pub fn set_color_mode(&mut self, mode: super::theme_prefs::ColorMode, cx: &mut Context<Self>) {
         self.end_one_run_theme();
         if self.settings.appearance.mode != mode {

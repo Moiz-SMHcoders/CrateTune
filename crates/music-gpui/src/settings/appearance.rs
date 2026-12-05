@@ -96,6 +96,12 @@ pub(super) fn render(
         |this, s, cx| this.set_ui_style(s, cx),
         cx,
     );
+    // Material 3: ArchiveTune's font (Poppins).
+    let material =
+        panel.settings.appearance.style == crate::settings::look_prefs::UiStyle::Material;
+    let m3_font = Switch::new("m3-font")
+        .checked(panel.settings.appearance.m3_font)
+        .on_click(cx.listener(|this, on: &bool, _, cx| this.set_m3_font(*on, cx)));
     let modes = choice(
         "color-mode",
         ColorMode::ALL,
@@ -357,6 +363,14 @@ pub(super) fn render(
         |this, b, cx| this.set_np_background(b, cx),
         cx,
     );
+    let m3_seek = choice(
+        "np-m3-seek",
+        crate::settings::look_prefs::M3Seek::ALL,
+        np.m3_seek,
+        crate::settings::look_prefs::M3Seek::title,
+        |this, s, cx| this.set_m3_seek(s, cx),
+        cx,
+    );
     let np_fullscreen = Switch::new("np-fullscreen-auto")
         .checked(np.fullscreen)
         .on_click(cx.listener(|this, on: &bool, _, cx| this.set_np_fullscreen(*on, cx)));
@@ -466,6 +480,15 @@ pub(super) fn render(
                     styles,
                     cx,
                 ))
+                .when(material, |this| {
+                    this.child(row_at(
+                        "appearance.m3_font",
+                        t!("settings.appearance.m3_font"),
+                        Some(t!("settings.appearance.m3_font_note")),
+                        m3_font,
+                        cx,
+                    ))
+                })
                 .child(row_at(
                     "appearance.mode",
                     t!("settings.appearance.mode"),
@@ -508,6 +531,15 @@ pub(super) fn render(
                     backgrounds,
                     cx,
                 ))
+                .when(material, |this| {
+                    this.child(row_at(
+                        "appearance.now_playing.m3_seek",
+                        t!("settings.appearance.m3_seek"),
+                        Some(t!("settings.appearance.m3_seek_note")),
+                        m3_seek,
+                        cx,
+                    ))
+                })
                 .child(row_at(
                     "appearance.now_playing.portrait",
                     t!("np_extras.settings.portrait"),

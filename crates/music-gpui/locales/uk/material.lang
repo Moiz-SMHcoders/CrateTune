@@ -3,3 +3,7 @@ settings.appearance.style = Стиль
 settings.appearance.style_note = Власний вигляд {app} або Material 3, як в Android: кольори з акцентного кольору чи обкладинки (Material You), заокругленіші форми, шрифти й елементи керування Material.
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Шрифт Material
+settings.appearance.m3_font_note = Текст шрифтом Poppins — шрифтом застосунку для Android (вбудований). Вимк.: системний шрифт або шрифт, вибраний у «Налаштувати тему».
+settings.appearance.m3_seek = Смуга перемотування
+settings.appearance.m3_seek_note = У стилі Material 3, на екрані «Зараз грає» і в панелі плеєра: хвиля під час відтворення, що випрямляється на паузі, товста смуга або тонка лінія.

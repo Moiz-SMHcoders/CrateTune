@@ -48,6 +48,7 @@ use crate::components::bar_fx::{
 use crate::components::entity_links::{self, LinkLook, Origin};
 use crate::components::progress::{ProgressTrack, TrackEvent, TrackLook, TrackParams};
 use crate::icons::{AppIcon, Lucide};
+use crate::m3::{M3Text as _, TypeRole};
 use crate::queue::Repeat;
 use crate::settings::WindowGeometry;
 use crate::settings::bar_prefs::ProgressStyle;
@@ -356,6 +357,7 @@ impl Render for MiniPlayer {
                 },
                 more: app.queue.upcoming().len(),
                 spin: np.turntable_spin,
+                m3_seek: np.m3_seek,
             };
             let hires_art = app
                 .current_video_id()
@@ -450,7 +452,18 @@ impl Render for MiniPlayer {
             muted = palette.on_artwork_muted;
             track_bg = palette.on_artwork.opacity(0.22);
         }
-        let accent = crate::theme::AppColors::get(cx).accent;
+        let mut accent = crate::theme::AppColors::get(cx).accent;
+        // Material 3 (ArchiveTune's mini player): text on the surface, the
+        // progress in the primary colour over 22 % of it.
+        let m3 = crate::m3::Roles::get(cx).copied();
+        let mut bg = bg;
+        if let Some(r) = m3 {
+            accent = r.primary;
+            if backdrop.is_none() {
+                (fg, muted, bg) = (r.on_surface, r.on_surface_variant, r.surface);
+                track_bg = r.primary.opacity(crate::components::progress::M3_WAVE_RAIL);
+            }
+        }
         let playing = status == PlaybackStatus::Playing;
         let can_toggle = has_engine
             && matches!(
@@ -472,6 +485,12 @@ impl Render for MiniPlayer {
             )
         } else {
             (ProgressStyle::Standard, None)
+        };
+        // Material 3: the standard track is the M3 seek bar.
+        let style = if m3.is_some() && style == ProgressStyle::Standard {
+            extras.m3_seek.style()
+        } else {
+            style
         };
         let wants_spectrum = (style == ProgressStyle::Equalizer
             || effect == Some(crate::settings::bar_prefs::BarBackground::Pulse))
@@ -525,6 +544,7 @@ impl Render for MiniPlayer {
                 width: skin.size().0,
                 info_end: 96.,
                 center: (96., skin.size().0 - 110.),
+                corner: 0.,
             },
         );
         let total_secs = total.as_secs_f32();
@@ -618,6 +638,7 @@ impl Render for MiniPlayer {
                         .truncate()
                         .font_weight(FontWeight::SEMIBOLD)
                         .when_some(size_title, |this, size| this.text_size(size))
+                        .when(m3.is_some(), |this| this.m3_text(TypeRole::TitleMedium))
                         .child(title.clone()),
                 )
                 .when(el.has(NpElement::Artist), |this| {
@@ -626,6 +647,7 @@ impl Render for MiniPlayer {
                             .max_w_full()
                             .truncate()
                             .text_sm()
+                            .when(m3.is_some(), |this| this.m3_text(TypeRole::BodySmall))
                             .text_color(muted)
                             // Each artist links to their page in the main window.
                             .child(match &track {
@@ -681,7 +703,66 @@ impl Render for MiniPlayer {
                 .pt_1()
                 .child(queue_list(&extras, QUEUE_LIST - 8., muted, cx))
         });
+        // Material 3: the round cover in the wavy ring (the ring while the seek
+        // bar is shown) and the container pill of ArchiveTune's mini player.
+        let ring_art = |ring: f32, cover: f32, cx: &mut Context<Self>| {
+            let inset = (ring - cover) / 2.;
+            let outline = m3.map_or(muted, |r| r.outline);
+            div()
+                .relative()
+                .size(px(ring))
+                .flex_none()
+                .when(seek, |this| {
+                    this.child(crate::components::progress::wavy_ring(
+                        ring,
+                        frac,
+                        accent,
+                        outline.opacity(0.18),
+                    ))
+                })
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(inset))
+                        .left(px(inset))
+                        .size(px(cover))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(outline.opacity(0.2))
+                        .child(art(cover - 2., cover / 2., cx)),
+                )
+        };
+        let pill = |radius: f32| {
+            let fill = match m3 {
+                Some(r) if backdrop.is_none() => r.surface_container_high,
+                _ => gpui::black().opacity(0.22),
+            };
+            h_flex().mx_2().px_2().gap_3().rounded(px(radius)).bg(fill)
+        };
+        let m3_transport = |play: f32, skip: f32, previous: bool, cx: &App| {
+            parts.transport_m3(play, skip, previous, cx)
+        };
         let body = match skin {
+            MiniPlayerSkin::Bar if m3.is_some() => {
+                pill(crate::m3::shape(crate::m3::Shape::ExtraLarge))
+                    .py_2()
+                    .child(crate::np_custom::probe(ring_art(64., 52., cx), "mini.art"))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(titles(false, None))
+                            .children(times_with(track_el)),
+                    )
+                    .child(m3_transport(48., 40., true, cx))
+                    .into_any_element()
+            }
+            MiniPlayerSkin::Compact if m3.is_some() => pill(28.)
+                .py_1()
+                .child(crate::np_custom::probe(ring_art(46., 36., cx), "mini.art"))
+                .child(div().flex_1().min_w_0().child(titles(false, None)))
+                .child(m3_transport(40., 36., false, cx))
+                .into_any_element(),
             MiniPlayerSkin::Bar => h_flex()
                 .px_3()
                 .gap_3()
@@ -713,25 +794,52 @@ impl Render for MiniPlayer {
                     if flip {
                         this.child(queue_list(&extras, 224., muted, cx))
                     } else {
-                        this.child(crate::np_custom::probe(art(176., 12., cx), "mini.art"))
+                        let radius = if m3.is_some() {
+                            crate::m3::shape(crate::m3::Shape::Large)
+                        } else {
+                            12.
+                        };
+                        this.child(crate::np_custom::probe(art(176., radius, cx), "mini.art"))
                             .child(div().w_full().child(titles(true, None)))
                     }
                 })
                 .children(times_with(track_el))
-                .child(parts.transport(None, cx))
+                .map(|this| {
+                    if m3.is_some() {
+                        this.child(m3_transport(48., 40., true, cx))
+                    } else {
+                        this.child(parts.transport(None, cx))
+                    }
+                })
                 .into_any_element(),
             MiniPlayerSkin::Lyrics => {
                 let (now_line, next_line) = lyric.unwrap_or((None, None));
                 v_flex()
                     .px_3()
                     .gap_2()
-                    .child(
-                        h_flex()
-                            .gap_3()
-                            .child(crate::np_custom::probe(art(44., 6., cx), "mini.art"))
-                            .child(div().flex_1().min_w_0().child(titles(false, None)))
-                            .child(parts.transport(None, cx)),
-                    )
+                    .map(|this| {
+                        if m3.is_some() {
+                            this.child(
+                                pill(28.)
+                                    .mx_0()
+                                    .py_1()
+                                    .child(crate::np_custom::probe(
+                                        ring_art(52., 42., cx),
+                                        "mini.art",
+                                    ))
+                                    .child(div().flex_1().min_w_0().child(titles(false, None)))
+                                    .child(m3_transport(40., 36., true, cx)),
+                            )
+                        } else {
+                            this.child(
+                                h_flex()
+                                    .gap_3()
+                                    .child(crate::np_custom::probe(art(44., 6., cx), "mini.art"))
+                                    .child(div().flex_1().min_w_0().child(titles(false, None)))
+                                    .child(parts.transport(None, cx)),
+                            )
+                        }
+                    })
                     .child(
                         v_flex()
                             .h(px(58.))
@@ -812,11 +920,17 @@ impl Render for MiniPlayer {
                         }
                     })
                     .children(times_with(track_el))
-                    .child(parts.transport(None, cx))
+                    .map(|this| {
+                        if m3.is_some() {
+                            this.child(m3_transport(48., 40., true, cx))
+                        } else {
+                            this.child(parts.transport(None, cx))
+                        }
+                    })
                     .into_any_element()
             }
         };
-        let compact_line = (skin == MiniPlayerSkin::Compact && seek).then(|| {
+        let compact_line = (skin == MiniPlayerSkin::Compact && seek && m3.is_none()).then(|| {
             div()
                 .absolute()
                 .left_0()
@@ -910,6 +1024,8 @@ struct Extras {
     spin: crate::turntable::SpinLook,
     /// What the layout shows (`np_elements.rs`).
     elements: Elements,
+    /// Material 3: the seek bar's style.
+    m3_seek: crate::settings::look_prefs::M3Seek,
 }
 
 impl MiniPlayer {
@@ -1437,6 +1553,65 @@ impl Parts {
                         }),
                 )
             });
+        crate::np_custom::probe(transport, "mini.transport")
+    }
+}
+
+impl Parts {
+    /// Material 3 (ArchiveTune's `MiniPlayerTransportControls`): round icon
+    /// buttons, the play / pause one filled in the primary colour, `play` and
+    /// `skip` px across; `previous`: with the previous button.
+    fn transport_m3(&self, play: f32, skip: f32, previous: bool, cx: &App) -> gpui::Div {
+        let ghost = |id: &'static str, icon: AppIcon, enabled: bool| {
+            Button::new(id)
+                .ghost()
+                .w(px(skip))
+                .h(px(skip))
+                .rounded(px(999.))
+                .icon(Icon::new(icon).size(px(20.)))
+                .disabled(!enabled || self.lock.is_some())
+                .when_some(self.lock.clone(), |b, tip| b.tooltip(tip))
+        };
+        let transport = h_flex()
+            .flex_none()
+            .gap_1()
+            .items_center()
+            .when(previous && self.skips, |this| {
+                this.child(
+                    ghost("mini-prev", AppIcon::Previous, self.has_track).on_click(|_, _, cx| {
+                        update_app(cx, |app, cx| app.previous_track(cx));
+                    }),
+                )
+            })
+            .child(
+                Button::new("mini-play")
+                    .primary()
+                    .w(px(play))
+                    .h(px(play))
+                    .rounded(px(999.))
+                    .icon(
+                        Icon::new(if self.playing {
+                            IconName::Pause
+                        } else {
+                            IconName::Play
+                        })
+                        .size(px(24.)),
+                    )
+                    .loading(self.loading)
+                    .disabled(!self.can_toggle || self.lock.is_some())
+                    .when_some(self.lock.clone(), |b, tip| b.tooltip(tip))
+                    .on_click(|_, _, cx| {
+                        update_app(cx, |app, cx| app.toggle_playback(cx));
+                    }),
+            )
+            .when(self.skips, |this| {
+                this.child(
+                    ghost("mini-next", AppIcon::Next, self.has_next).on_click(|_, _, cx| {
+                        update_app(cx, |app, cx| app.next_track(cx));
+                    }),
+                )
+            });
+        let _ = cx;
         crate::np_custom::probe(transport, "mini.transport")
     }
 }

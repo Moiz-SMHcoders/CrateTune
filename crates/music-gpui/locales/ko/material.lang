@@ -3,3 +3,7 @@ settings.appearance.style = 스타일
 settings.appearance.style_note = {app} 고유의 모양 또는 Android 같은 Material 3: 강조 색상이나 아트워크에서 가져온 색상(Material You), 더 둥근 모양, Material 글꼴과 컨트롤.
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Material 글꼴
+settings.appearance.m3_font_note = 텍스트를 Android 앱의 글꼴 Poppins(포함됨)로 표시합니다. 끄면: 시스템 글꼴 또는 테마 맞춤 설정에서 고른 글꼴.
+settings.appearance.m3_seek = 탐색 막대
+settings.appearance.m3_seek_note = Material 3 스타일의 지금 재생 중 화면과 플레이어 바에서: 재생 중에는 물결, 일시정지하면 평평해지는 선, 두꺼운 막대 또는 얇은 선.

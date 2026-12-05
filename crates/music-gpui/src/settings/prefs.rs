@@ -1099,6 +1099,9 @@ pub struct NowPlayingConfig {
     pub elements: super::np_elements::NpElementsConfig,
     /// What each mini player layout shows.
     pub mini_elements: super::np_elements::MiniElementsConfig,
+    /// Material 3: the seek bar's style (Now Playing and the player bar).
+    #[serde(deserialize_with = "lenient")]
+    pub m3_seek: super::look_prefs::M3Seek,
 }
 
 impl Default for NowPlayingConfig {
@@ -1117,6 +1120,7 @@ impl Default for NowPlayingConfig {
             turntable_spin: crate::turntable::SpinLook::Off,
             elements: Default::default(),
             mini_elements: Default::default(),
+            m3_seek: Default::default(),
         }
     }
 }
