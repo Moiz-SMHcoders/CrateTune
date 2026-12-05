@@ -5,6 +5,12 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.8] — 2026-12-05
+
+A Material 3 style that makes the app look and move like ArchiveTune, and syncing with
+YouTube Music that works exactly as ArchiveTune's: likes no longer lose their heart, and
+your playlists show up right after signing in.
+
 ### Added
 
 * **Material 3 style.** Settings → Appearance → Theme → **Style**: *CrateTune* (the
