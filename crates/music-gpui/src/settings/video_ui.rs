@@ -1,8 +1,8 @@
 //! Appearance → "Music videos" (`video_prefs.rs`), plus the panel methods
 //! that change it. Hidden where this build or system has no H.264 decoder.
 
+use crate::components::switch::Switch;
 use gpui::{AnyElement, Context, IntoElement, ParentElement as _};
-use gpui_component::switch::Switch;
 use music_core::video::VideoQuality;
 
 use super::panel::{SettingsEvent, SettingsPanel};

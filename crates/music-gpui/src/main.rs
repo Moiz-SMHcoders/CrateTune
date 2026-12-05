@@ -65,6 +65,7 @@ mod look_script;
 mod look_state;
 mod lyrics;
 mod lyrics_card;
+mod m3;
 mod memory;
 mod mic_permission;
 mod mini_player;

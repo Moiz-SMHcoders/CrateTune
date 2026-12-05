@@ -3,6 +3,7 @@
 //! and the playlists section's options; plus the panel methods the sidebar's menus
 //! and the scripts use (`@sidebar-items`, `@sidebar-playlists`).
 
+use crate::components::switch::Switch;
 use gpui::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
     Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
@@ -12,9 +13,7 @@ use gpui_component::{
     ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
-    h_flex,
-    switch::Switch,
-    v_flex,
+    h_flex, v_flex,
 };
 
 use super::panel::{SettingsEvent, SettingsPanel};

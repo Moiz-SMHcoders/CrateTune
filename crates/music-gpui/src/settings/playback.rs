@@ -2,6 +2,7 @@
 //! (quality, normalization, skip silence, auto-skip), transitions (gapless /
 //! crossfade), speed + pitch, output device and the sleep timer.
 
+use crate::components::switch::Switch;
 use std::time::Duration;
 
 use gpui::{
@@ -13,7 +14,6 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     menu::{DropdownMenu as _, PopupMenuItem},
-    switch::Switch,
     v_flex,
 };
 use music_core::{Quality, SleepTimer};

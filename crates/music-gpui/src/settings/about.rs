@@ -1,5 +1,6 @@
 //! About section: version, updates, license and attribution notices.
 
+use crate::components::switch::Switch;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
@@ -10,7 +11,6 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     progress::Progress,
-    switch::Switch,
     v_flex,
 };
 

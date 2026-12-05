@@ -39,6 +39,7 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::palette::ArtColors;
 use crate::palette::{Lch, TonalPalette, solve, tone_of};
+use crate::settings::look_prefs::UiStyle;
 use crate::settings::theme_prefs::{Contrast, Corners, CustomTheme, Darkness};
 
 /// Selectable font scales (Appearance settings); 1.0 = 16 px base.
@@ -230,9 +231,28 @@ pub fn window_alpha() -> f32 {
     load(&WINDOW_ALPHA)
 }
 
-/// Height of track rows (60 px at regular density).
+/// Height of track rows (60 px at regular density; Material 3: its two-line
+/// list item, 72, as ArchiveTune's `ListItemHeight`).
 pub fn row_height() -> f32 {
-    (BASE_ROW_HEIGHT * density()).round()
+    let base = if crate::m3::on() {
+        crate::m3::LIST_ITEM_HEIGHT
+    } else {
+        BASE_ROW_HEIGHT
+    };
+    (base * density()).round()
+}
+
+/// Size and corner radius of a track row's artwork (Material 3: the list item's
+/// 56 px leading image with ArchiveTune's `ThumbnailCornerRadius`).
+pub fn row_art() -> (Pixels, Pixels) {
+    if crate::m3::on() {
+        (
+            px((crate::m3::LIST_THUMBNAIL * density()).round()),
+            px(crate::m3::THUMBNAIL_RADIUS),
+        )
+    } else {
+        (px(44.), radius(6.))
+    }
 }
 
 // ---- light / dark -------------------------------------------------------------------
@@ -330,6 +350,8 @@ pub fn is_light_color(c: Hsla) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
     pub choice: ThemeChoice,
+    /// CrateTune's own look or Material 3 (`m3.rs`).
+    pub style: UiStyle,
     /// Light mode (Appearance → Mode, with "Follow system" already resolved).
     pub light: bool,
     pub font_scale: f32,
@@ -350,6 +372,7 @@ impl Look {
     pub fn plain(choice: ThemeChoice, custom: CustomTheme) -> Look {
         Look {
             choice,
+            style: UiStyle::CrateTune,
             light: false,
             font_scale: 1.0,
             custom,
@@ -357,6 +380,12 @@ impl Look {
             art_tint: 0.,
             window_alpha: 1.,
         }
+    }
+
+    /// The same look in the CrateTune or Material 3 style.
+    pub fn in_style(mut self, style: UiStyle) -> Look {
+        self.style = style;
+        self
     }
 
     /// The same look in light (`true`) or dark mode.
@@ -376,6 +405,7 @@ impl Look {
     /// Whether `other` differs only in the artwork colours.
     pub fn same_but_art(&self, other: &Look) -> bool {
         self.choice == other.choice
+            && self.style == other.style
             && self.light == other.light
             && self.font_scale == other.font_scale
             && self.custom == other.custom
@@ -395,6 +425,9 @@ pub struct Resolved {
     pub art_tint: f32,
     /// The look's background is light ([`is_light_color`]).
     pub light: bool,
+    /// The Material 3 style's seed: the artwork's main colour (dynamic theme)
+    /// or the custom accent as chosen; `None` = [`crate::m3::DEFAULT_SEED`].
+    pub seed: Option<Hsla>,
 }
 
 fn mix(a: Hsla, b: Hsla, t: f32) -> Hsla {
@@ -444,6 +477,7 @@ impl Resolved {
             tint,
             art_tint: self.art_tint + (to.art_tint - self.art_tint) * t,
             light: to.light,
+            seed: f(self.seed, to.seed, rgb_hsla(m3_default_seed())),
         }
     }
 }
@@ -583,6 +617,10 @@ fn resolve_theme(look: &Look) -> Resolved {
             };
             let accent = ensure_contrast(accent, bg, min);
             let tint = (scheme.primary.chroma > 0.).then(|| scheme.primary.tone(50.));
+            let seed = match dynamic.style {
+                crate::palette::DynamicStyle::Monochrome => hsla(0., 0., 0.5, 1.),
+                _ => art.primary().to_hsla(),
+            };
             Resolved {
                 accent: Some(accent),
                 secondary: Some(ensure_contrast(scheme.secondary.tone(companion), bg, min)),
@@ -590,6 +628,7 @@ fn resolve_theme(look: &Look) -> Resolved {
                 tint,
                 art_tint: 0.,
                 light,
+                seed: Some(seed),
             }
         }
         _ => match custom {
@@ -603,6 +642,7 @@ fn resolve_theme(look: &Look) -> Resolved {
                     tint: Some(accent),
                     art_tint: 0.,
                     light,
+                    seed: custom,
                 }
             }
             None => Resolved {
@@ -717,6 +757,10 @@ pub fn text_of(look: &Look) -> (Hsla, Hsla) {
 /// Background, surface and accent for a theme card / preset preview.
 pub fn preview(look: &Look) -> (Hsla, Hsla, Hsla) {
     let resolved = resolve(look);
+    if look.style == UiStyle::Material {
+        let r = m3_roles(look, &resolved);
+        return (r.surface, r.surface_container_high, r.primary);
+    }
     let darkness = look.darkness();
     let strength = look.custom.surface_tint;
     let (light, _) = token_set(look);
@@ -1031,12 +1075,194 @@ fn themed_colors(
     c
 }
 
+/// ArchiveTune's default seed as bytes.
+fn m3_default_seed() -> [u8; 3] {
+    let v = crate::m3::DEFAULT_SEED;
+    [(v >> 16) as u8, (v >> 8) as u8, v as u8]
+}
+
+/// The Material 3 scheme of a look (`resolved` gives the seed): the contrast
+/// option is MCU's contrast level, "Pure black" (theme or darkness) is
+/// ArchiveTune's pure black, the dynamic styles pick the scheme variant
+/// (Vibrant, the default, keeps ArchiveTune's choice by chroma).
+pub fn m3_roles(look: &Look, resolved: &Resolved) -> crate::m3::Roles {
+    use crate::palette::DynamicStyle;
+    use material_colors::dynamic_color::Variant;
+    let seed = crate::m3::rgb_of(resolved.seed.unwrap_or_else(|| rgb_hsla(m3_default_seed())));
+    let contrast = match look.custom.contrast {
+        Contrast::Standard => 0.,
+        Contrast::Medium => 0.5,
+        Contrast::High => 1.,
+    };
+    let variant = (look.choice == ThemeChoice::Dynamic && look.art.is_some())
+        .then_some(look.custom.dynamic.style)
+        .and_then(|style| match style {
+            DynamicStyle::Vibrant => None,
+            DynamicStyle::Muted => Some(Variant::Neutral),
+            DynamicStyle::Monochrome => Some(Variant::Monochrome),
+            DynamicStyle::Content => Some(Variant::Content),
+        });
+    let roles = crate::m3::Roles::new(seed, variant, !look.light, contrast);
+    if look.darkness() == Darkness::Black {
+        roles.pure_black()
+    } else {
+        roles
+    }
+}
+
+/// gpui-component's colours from the M3 roles, the way ArchiveTune's
+/// components use them (`stock`: the stock theme of the same mode, for the
+/// colours M3 has no role for: charts, success / warning / info). State layers
+/// are translucent (8 % hover, 10 % pressed of the content colour), so they
+/// work on any container.
+fn m3_colors(stock: &ThemeColor, r: &crate::m3::Roles, window_alpha: f32) -> ThemeColor {
+    use crate::m3::{HOVER, PRESSED, Roles};
+    let mut c = *stock;
+    let layer = Roles::layer;
+    let clear = r.surface.opacity(0.);
+    c.background = r.surface;
+    c.foreground = r.on_surface;
+    c.muted = r.surface_container_highest;
+    c.muted_foreground = r.on_surface_variant;
+    c.border = r.outline_variant;
+    c.input = r.outline_variant;
+    c.ring = r.primary;
+    // gpui-component's `accent` is its hover fill (menus, ghost buttons; the
+    // latter halve it on dark themes).
+    c.accent = r
+        .on_surface
+        .opacity(if r.dark { HOVER * 2. } else { HOVER });
+    c.accent_foreground = r.on_surface;
+    // Filled button.
+    c.primary = r.primary;
+    c.primary_hover = layer(r.primary, r.on_primary, HOVER);
+    c.primary_active = layer(r.primary, r.on_primary, PRESSED);
+    c.primary_foreground = r.on_primary;
+    c.button_primary = c.primary;
+    c.button_primary_hover = c.primary_hover;
+    c.button_primary_active = c.primary_active;
+    c.button_primary_foreground = r.on_primary;
+    // Tonal button.
+    c.button_secondary = r.secondary_container;
+    c.button_secondary_hover = layer(r.secondary_container, r.on_secondary_container, HOVER);
+    c.button_secondary_active = layer(r.secondary_container, r.on_secondary_container, PRESSED);
+    c.button_secondary_foreground = r.on_secondary_container;
+    // The plain button: an outlined one on the low container.
+    c.button = r.surface_container_low;
+    c.button_hover = layer(r.surface_container_low, r.on_surface, HOVER);
+    c.button_active = layer(r.surface_container_low, r.on_surface, PRESSED);
+    c.button_foreground = r.on_surface;
+    // Raised surfaces of our views (badges, keys, panels): a high container.
+    c.secondary = r.surface_container_high;
+    c.secondary_hover = layer(r.surface_container_high, r.on_surface, HOVER);
+    c.secondary_active = layer(r.surface_container_high, r.on_surface, PRESSED);
+    c.secondary_foreground = r.on_surface;
+    c.danger = r.error;
+    c.danger_hover = layer(r.error, r.on_error, HOVER);
+    c.danger_active = layer(r.error, r.on_error, PRESSED);
+    c.danger_foreground = r.on_error;
+    c.button_danger = r.error;
+    c.button_danger_hover = c.danger_hover;
+    c.button_danger_active = c.danger_active;
+    c.button_danger_foreground = r.on_error;
+    // Menus, popovers (ArchiveTune's overflow menu and dialogs: high container).
+    c.popover = r.surface_container_high;
+    c.popover_foreground = r.on_surface;
+    // Navigation rail / drawer: the container ArchiveTune's rail uses, the
+    // active item on the secondary container, no divider.
+    c.sidebar = r.surface_container;
+    c.sidebar_foreground = r.on_surface_variant;
+    c.sidebar_border = r.surface_container;
+    c.sidebar_accent = r.secondary_container;
+    c.sidebar_accent_foreground = r.on_secondary_container;
+    c.sidebar_primary = r.primary;
+    c.sidebar_primary_foreground = r.on_primary;
+    c.title_bar = r.surface;
+    c.title_bar_border = r.surface;
+    c.window_border = r.outline_variant;
+    // Lists: the playing / selected row on the secondary container (Items.kt).
+    for bg in [
+        &mut c.list,
+        &mut c.list_even,
+        &mut c.list_head,
+        &mut c.table,
+        &mut c.table_even,
+        &mut c.table_head,
+        &mut c.table_foot,
+    ] {
+        *bg = r.surface;
+    }
+    c.list_hover = r.on_surface.opacity(HOVER);
+    c.table_hover = c.list_hover;
+    c.list_active = r.secondary_container;
+    c.list_active_border = r.secondary_container;
+    c.table_active = r.secondary_container;
+    c.table_active_border = r.secondary_container;
+    c.table_head_foreground = r.on_surface_variant;
+    c.table_foot_foreground = r.on_surface_variant;
+    c.table_row_border = r.outline_variant;
+    c.accordion = r.surface_container_low;
+    c.group_box = r.surface_container_low;
+    c.group_box_foreground = r.on_surface;
+    c.description_list_label = r.surface_container;
+    c.description_list_label_foreground = r.on_surface_variant;
+    c.status_bar = r.surface_container;
+    c.status_bar_border = r.outline_variant;
+    // Tabs: a segmented button's look.
+    c.tab_bar = r.surface_container;
+    c.tab_bar_segmented = r.surface_container_highest;
+    c.tab = clear;
+    c.tab_active = r.secondary_container;
+    c.tab_foreground = r.on_surface_variant;
+    c.tab_active_foreground = r.on_secondary_container;
+    c.scrollbar = clear;
+    c.scrollbar_thumb = r.on_surface_variant.opacity(0.38);
+    c.scrollbar_thumb_hover = r.on_surface_variant.opacity(0.6);
+    c.skeleton = r.surface_container_high;
+    c.selection = r.primary.opacity(0.32);
+    c.caret = r.primary;
+    c.link = r.primary;
+    c.link_hover = layer(r.primary, r.on_surface, HOVER);
+    c.link_active = layer(r.primary, r.on_surface, PRESSED);
+    c.slider_bar = r.primary;
+    c.slider_thumb = r.primary;
+    c.progress_bar = r.primary;
+    c.switch = r.surface_container_highest;
+    c.switch_thumb = if r.dark { r.on_primary } else { r.surface };
+    c.overlay = r.scrim.opacity(0.32);
+    c.drag_border = r.primary;
+    c.drop_target = r.primary.opacity(0.1);
+    c.chart_1 = r.primary;
+    c.chart_2 = r.tertiary;
+    c.chart_3 = r.secondary;
+    if window_alpha < 1. {
+        c.muted_foreground = lifted_muted(c.muted_foreground, c.foreground, window_alpha);
+    }
+    c
+}
+
 /// Applies `look` with the colours `resolved` (normally `resolve(look)`, an
 /// in-between value during a transition) to gpui-component's theme and our globals.
 pub fn apply(look: &Look, resolved: &Resolved, cx: &mut App) {
     let stock = stock(cx);
-    let colors = themed_colors(&stock.colors, &stock.light, look, resolved);
-    let light = is_light_color(colors.background.opacity(1.));
+    let material = (look.style == UiStyle::Material).then(|| m3_roles(look, resolved));
+    let colors = match &material {
+        Some(roles) => m3_colors(
+            if roles.dark {
+                &stock.colors
+            } else {
+                &stock.light
+            },
+            roles,
+            look.window_alpha,
+        ),
+        None => themed_colors(&stock.colors, &stock.light, look, resolved),
+    };
+    let light = match &material {
+        Some(roles) => !roles.dark,
+        None => is_light_color(colors.background.opacity(1.)),
+    };
+    crate::m3::set_on(material.is_some());
     LIGHT.store(light, Ordering::Relaxed);
     let mode = if light {
         ThemeMode::Light
@@ -1055,6 +1281,12 @@ pub fn apply(look: &Look, resolved: &Resolved, cx: &mut App) {
         SharedString::from(custom.font_family.clone())
     };
     let (radius, radius_lg) = match custom.corners {
+        // Material 3: controls (inputs, menus, popovers, tooltips) on the small
+        // shape, dialogs and notifications on the extra large one.
+        _ if material.is_some() => (
+            px(crate::m3::shape(crate::m3::Shape::Small)),
+            px(crate::m3::shape(crate::m3::Shape::ExtraLarge)),
+        ),
         Corners::Sharp => (px(2.), px(3.)),
         Corners::Regular => (stock.radius, stock.radius_lg),
         Corners::Round => (px(10.), px(14.)),
@@ -1063,7 +1295,14 @@ pub fn apply(look: &Look, resolved: &Resolved, cx: &mut App) {
         *h.borrow_mut() = (!custom.heading_font.is_empty())
             .then(|| SharedString::from(custom.heading_font.clone()));
     });
-    RADIUS_SCALE.store(custom.corners.scale().to_bits(), Ordering::Relaxed);
+    // Material 3's shapes are rounder than the regular corners: our own views'
+    // radii (other than the shapes set per component) by half again.
+    let radius_scale = if material.is_some() {
+        1.5
+    } else {
+        custom.corners.scale()
+    };
+    RADIUS_SCALE.store(radius_scale.to_bits(), Ordering::Relaxed);
     DENSITY_SCALE.store(custom.density.scale().to_bits(), Ordering::Relaxed);
     WINDOW_ALPHA.store(look.window_alpha.clamp(0., 1.).to_bits(), Ordering::Relaxed);
     Theme::update(cx, |theme| {
@@ -1080,6 +1319,26 @@ pub fn apply(look: &Look, resolved: &Resolved, cx: &mut App) {
             theme.notification.margins.top = inset + px(12.);
         }
     });
+    if let Some(roles) = material {
+        cx.set_global(AppColors {
+            accent: roles.primary,
+            accent_soft: roles.secondary_container,
+            np_progress: roles.primary,
+        });
+        cx.set_global(AppPalette {
+            accent: roles.primary,
+            on_accent: roles.on_primary,
+            secondary: roles.secondary,
+            tertiary: roles.tertiary,
+            surface_tint: None,
+            scrim: roles.scrim.opacity(if light { 0.4 } else { 0.62 }),
+            on_artwork: ink_for(light),
+            on_artwork_muted: ink_for(light).opacity(0.7),
+            light,
+        });
+        cx.set_global(roles);
+        return;
+    }
     let app_colors = match resolved.accent {
         Some(accent) => AppColors {
             accent,
@@ -1622,6 +1881,69 @@ mod tests {
             }
             assert!(contrast(ink, veil_for(light, 1.)) >= 15.);
         }
+    }
+
+    #[test]
+    fn material_scheme_follows_the_seed_and_maps_roles() {
+        let (stock, stock_l) = (stock_colors(), stock_light_colors());
+        // No accent: ArchiveTune's default seed.
+        let mut l = look(ThemeChoice::Dark).in_style(UiStyle::Material);
+        let r = resolve(&l);
+        assert_eq!(r.seed, None);
+        let roles = m3_roles(&l, &r);
+        let default = crate::m3::Roles::new(
+            material_colors::color::Rgb::from_u32(crate::m3::DEFAULT_SEED),
+            None,
+            true,
+            0.,
+        );
+        assert_eq!(roles, default);
+        let c = m3_colors(&stock, &roles, 1.);
+        assert_eq!(c.background, roles.surface);
+        assert_eq!(c.foreground, roles.on_surface);
+        assert_eq!(c.primary, roles.primary);
+        assert_eq!(c.button_secondary, roles.secondary_container);
+        assert_eq!(c.sidebar, roles.surface_container);
+        assert_eq!(c.sidebar_accent, roles.secondary_container);
+        assert_eq!(c.popover, roles.surface_container_high);
+        assert_eq!(c.list_active, roles.secondary_container);
+        assert_eq!(c.border, roles.outline_variant);
+        assert_eq!(c.danger, roles.error);
+        // The custom accent is the seed, as chosen (not contrast-adjusted).
+        l.custom.accent = "#2E7D32".into();
+        let r = resolve(&l);
+        assert_eq!(r.seed, Some(rgb_hsla([0x2E, 0x7D, 0x32])));
+        let green = m3_roles(&l, &r);
+        let hue = Lch::from_hsla(green.primary).h;
+        assert!(hue_distance(hue, Lch::from_hsla(rgb_hsla([0x2E, 0x7D, 0x32])).h) < 20.);
+        // Light mode is a light scheme on the light stock.
+        let lit = l.clone().in_mode(true);
+        let roles = m3_roles(&lit, &resolve(&lit));
+        assert!(!roles.dark && is_light_color(roles.surface));
+        assert_eq!(m3_colors(&stock_l, &roles, 1.).background, roles.surface);
+        // The dynamic theme: the artwork's colour is the seed.
+        let mut d = look(ThemeChoice::Dynamic).in_style(UiStyle::Material);
+        d.art = Some(art([30, 60, 200]));
+        let r = resolve(&d);
+        let blue = m3_roles(&d, &r);
+        assert!(
+            hue_distance(Lch::from_hsla(blue.primary).h, 264.) < 25.,
+            "{blue:?}"
+        );
+        // Pure black, and the contrast option as MCU's contrast level.
+        let mut b = look(ThemeChoice::Black).in_style(UiStyle::Material);
+        assert_eq!(m3_roles(&b, &resolve(&b)).surface, hsla(0., 0., 0., 1.));
+        b.custom.contrast = Contrast::High;
+        let high = m3_roles(&b, &resolve(&b));
+        assert!(
+            contrast(high.on_surface_variant, high.surface_container)
+                > contrast(default.on_surface_variant, default.surface_container)
+        );
+        // The CrateTune style ignores the seed: its colours are unchanged.
+        let plain = look(ThemeChoice::Dark);
+        assert!(themed_colors(&stock, &stock_l, &plain, &resolve(&plain)) == stock);
+        assert!(plain.same_but_art(&plain.clone()));
+        assert!(!plain.same_but_art(&plain.clone().in_style(UiStyle::Material)));
     }
 
     #[test]

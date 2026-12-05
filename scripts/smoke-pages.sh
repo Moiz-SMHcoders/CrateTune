@@ -10,6 +10,7 @@
 # "Start listening together" sheet, a Friends session with the listeners chip, its
 # panel and mode picker, a reaction, the mode switch's confirmation and every mode, the
 # page and the shared queue in session, and leaving; fails unless each mode was reached.
+# Last, the main pages and settings once more in the Material 3 style, light and dark.
 #
 #   scripts/smoke-pages.sh [--binary PATH]
 #
@@ -127,6 +128,14 @@ script="$script$t:@together-status,$t:@together-panel=on,"; t=$((t + 2))
 script="$script$t:@together-panel=off,$t:@together-sheet,"; t=$((t + 2))
 script="$script$t:@close,$t:@queue=off,$t:@together-leave,"; t=$((t + 2))
 script="$script$t:@together-status,$t:@nav=together,"; t=$((t + 2))
+# The Material 3 style (`m3.rs`): the main pages, a playlist, Settings → Appearance and
+# the sidebar's three modes drawn in it, dark and light, then back to the CrateTune style.
+for a in @ui-style=material @nav=home @nav=library:songs @nav=library:playlists \
+  @nav=playlist:PLfixture @nav=search:daft%20punk @nav=settings:appearance @sidebar=rail \
+  @sidebar=hover @sidebar-hover @sidebar-hover=off @sidebar=full @theme-mode=light @nav=home \
+  @nav=settings:playback @theme-mode=dark @ui-style=cratetune; do
+  script="$script$t:$a,"; t=$((t + 2))
+done
 script="$script$t:@quit"
 limit=$((t + 60))
 

@@ -1,8 +1,9 @@
 //! Privacy section: pause / clear the listen history and the search history
 //! (both live only in the local library database).
 
+use crate::components::switch::Switch;
 use gpui::{AnyElement, Context, IntoElement, ParentElement as _, Styled as _, Window};
-use gpui_component::{Sizable as _, WindowExt as _, button::Button, switch::Switch, v_flex};
+use gpui_component::{Sizable as _, WindowExt as _, button::Button, v_flex};
 
 use super::SettingsPanel;
 use super::widgets::{group_at, note, row_at};

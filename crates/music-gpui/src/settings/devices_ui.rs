@@ -2,6 +2,7 @@
 //! name, pairing (show a code with its link and QR code, or enter one), the paired
 //! devices, and the relay for other networks.
 
+use crate::components::switch::Switch;
 use gpui::{
     AnyElement, AppContext as _, ClipboardItem, Context, Entity, FontWeight, IntoElement,
     ParentElement as _, SharedString, Styled as _, Subscription, Window, div,
@@ -12,7 +13,6 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
-    switch::Switch,
     v_flex,
 };
 

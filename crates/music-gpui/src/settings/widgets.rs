@@ -1,5 +1,6 @@
 //! Building blocks shared by the settings sections.
 
+use crate::m3::{M3Text as _, TypeRole};
 use gpui::{
     App, FontWeight, Hsla, IntoElement, ParentElement as _, SharedString, Styled as _, div, px,
 };
@@ -9,6 +10,23 @@ pub use super::reveal::Anchor;
 
 /// A titled group inside a section.
 pub fn group(title: impl Into<SharedString>, cx: &App) -> gpui::Div {
+    // Material 3: ArchiveTune's settings group, a card on the low container with
+    // the large shape (24), no outline; its title in the primary colour.
+    if let Some(r) = crate::m3::Roles::get(cx) {
+        return v_flex()
+            .gap(crate::theme::space(10.))
+            .px(crate::theme::space(20.))
+            .py(crate::theme::space(16.))
+            .rounded(px(crate::m3::shape(crate::m3::Shape::Large)))
+            .bg(r.surface_container_low)
+            .child(
+                div()
+                    .m3_text(TypeRole::TitleSmall)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(r.primary)
+                    .child(title.into()),
+            );
+    }
     v_flex()
         .gap(crate::theme::space(8.))
         .p(crate::theme::space(16.))
@@ -80,11 +98,17 @@ pub fn row(
                 .flex_1()
                 .min_w_0()
                 .gap_0p5()
-                .child(div().text_sm().child(label.into()))
+                .child(
+                    div()
+                        .text_sm()
+                        .m3_text_or(TypeRole::BodyLarge, |d| d)
+                        .child(label.into()),
+                )
                 .children(description.map(|d| {
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
+                        .m3_text_or(TypeRole::BodySmall, |d| d)
                         .child(d)
                 })),
         )

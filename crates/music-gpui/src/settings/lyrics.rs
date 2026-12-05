@@ -2,6 +2,7 @@
 //! romanization per script, and how lyrics look (animation style, size,
 //! spacing, alignment, background vocals / duets).
 
+use crate::components::switch::Switch;
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div,
     prelude::FluentBuilder as _, px,
@@ -12,7 +13,6 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::Input,
-    switch::Switch,
     v_flex,
 };
 use music_core::lyrics::ProviderId;

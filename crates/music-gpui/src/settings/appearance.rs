@@ -2,6 +2,7 @@
 //! the window's title bar (custom top bar or the system's), page tabs, Now Playing layout +
 //! background + full screen on open, and the mini player style.
 
+use crate::components::switch::Switch;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, hsla,
@@ -10,9 +11,7 @@ use gpui::{
 use gpui_component::{
     ActiveTheme as _, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
-    switch::Switch,
-    v_flex,
+    h_flex, v_flex,
 };
 
 use super::SettingsPanel;
@@ -43,7 +42,9 @@ pub(super) fn render(
         // Customize-theme options, in the current mode; the dynamic card shows
         // the current accent).
         let (bg, surface, dot) = crate::theme::preview(
-            &crate::theme::Look::plain(choice, custom.clone()).in_mode(light),
+            &crate::theme::Look::plain(choice, custom.clone())
+                .in_mode(light)
+                .in_style(panel.settings.appearance.style),
         );
         let dot = if choice == ThemeChoice::Dynamic && current == ThemeChoice::Dynamic {
             accent
@@ -87,6 +88,14 @@ pub(super) fn render(
                 )
                 .on_click(cx.listener(move |this, _, _, cx| this.set_theme(choice, cx)))
         }));
+    let styles = choice(
+        "ui-style",
+        crate::settings::look_prefs::UiStyle::ALL,
+        panel.settings.appearance.style,
+        crate::settings::look_prefs::UiStyle::title,
+        |this, s, cx| this.set_ui_style(s, cx),
+        cx,
+    );
     let modes = choice(
         "color-mode",
         ColorMode::ALL,
@@ -450,6 +459,13 @@ pub(super) fn render(
         .child(group_at("appearance.language", t!("settings.language.group"), cx).child(language))
         .child(
             group_at("appearance.theme", t!("settings.appearance.theme"), cx)
+                .child(row_at(
+                    "appearance.style",
+                    t!("settings.appearance.style"),
+                    Some(t!("settings.appearance.style_note")),
+                    styles,
+                    cx,
+                ))
                 .child(row_at(
                     "appearance.mode",
                     t!("settings.appearance.mode"),

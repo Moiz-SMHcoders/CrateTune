@@ -1,0 +1,5 @@
+# The Material 3 style (Settings → Appearance → Theme → Style).
+settings.appearance.style = Stil
+settings.appearance.style_note = {app} uygulamasının kendi görünümü ya da Android’deki gibi Material 3: vurgu renginizden veya kapaktan renkler (Material You), daha yuvarlak şekiller, Material yazı ve denetimleri.
+look.ui_style.cratetune = {app}
+look.ui_style.material = Material 3

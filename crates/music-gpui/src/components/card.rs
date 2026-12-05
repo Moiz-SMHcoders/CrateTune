@@ -7,6 +7,7 @@
 //! (Spotify-style). That is plain hover styling: one render per hover change,
 //! no animation frames.
 
+use crate::m3::{M3Text as _, TypeRole};
 use std::rc::Rc;
 
 use gpui::{
@@ -109,10 +110,17 @@ impl RenderOnce for Card {
             cx,
         );
         let palette = crate::theme::AppPalette::get(cx);
+        let m3 = crate::m3::Roles::get(cx).copied();
         let theme = cx.theme();
         let hover = theme.list_hover;
-        let raised = theme.secondary_hover;
-        let muted = theme.muted_foreground;
+        // Material 3: a state layer, no lift (tonal elevation, no shadows).
+        let raised = if m3.is_some() {
+            hover
+        } else {
+            theme.secondary_hover
+        };
+        // ArchiveTune's grid subtitles are in the secondary colour.
+        let muted = m3.map_or(theme.muted_foreground, |r| r.secondary);
         let art = if fancy {
             // A shadow under the art and the play button, on hover only.
             let play = self.on_play.map(|f| {
@@ -125,7 +133,7 @@ impl RenderOnce for Card {
                     .rounded_full()
                     .bg(palette.accent)
                     .text_color(palette.on_accent)
-                    .shadow_md()
+                    .when(m3.is_none(), |this| this.shadow_md())
                     .flex()
                     .items_center()
                     .justify_center()
@@ -142,7 +150,9 @@ impl RenderOnce for Card {
             div()
                 .relative()
                 .flex_none()
-                .child(art.group_hover(GROUP, |s| s.shadow_lg()))
+                .child(art.when(m3.is_none(), |art| {
+                    art.group_hover(GROUP, |s| s.shadow_lg())
+                }))
                 .children(play)
         } else {
             div().flex_none().child(art)
@@ -154,7 +164,10 @@ impl RenderOnce for Card {
             .flex_none()
             .p_2()
             .gap_2()
-            .rounded(crate::theme::radius(10.))
+            .rounded(crate::m3::radius_or(
+                crate::m3::Shape::Medium,
+                crate::theme::radius(10.),
+            ))
             // Motion & effects → Card outlines (inside the tile's width).
             .when_some(outline, |this, c| this.p(px(7.)).border_1().border_color(c))
             .when(round, |this| this.items_center())
@@ -176,6 +189,10 @@ impl RenderOnce for Card {
                             .truncate()
                             .text_sm()
                             .font_weight(FontWeight::MEDIUM)
+                            .when(m3.is_some(), |this| {
+                                this.m3_text(TypeRole::TitleSmall)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                            })
                             .when(round, |this| this.text_center())
                             .child(self.title),
                     )
@@ -185,6 +202,7 @@ impl RenderOnce for Card {
                             .truncate()
                             .text_xs()
                             .text_color(muted)
+                            .when(m3.is_some(), |this| this.m3_text(TypeRole::BodyMedium))
                             .when(round, |this| this.text_center())
                             .child(s)
                     })),

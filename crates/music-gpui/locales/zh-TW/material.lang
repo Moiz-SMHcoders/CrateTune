@@ -1,0 +1,5 @@
+# The Material 3 style (Settings → Appearance → Theme → Style).
+settings.appearance.style = 樣式
+settings.appearance.style_note = {app} 自己的外觀，或像 Android 上的 Material 3：顏色取自你的強調色或封面（Material You），形狀更圓潤，使用 Material 字型與控制項。
+look.ui_style.cratetune = {app}
+look.ui_style.material = Material 3

@@ -10,6 +10,7 @@
 //! applied again once the secret has been read. Applying emits
 //! [`SettingsEvent::Network`] so the app reloads its pages.
 
+use crate::components::switch::Switch;
 use std::time::Instant;
 
 use gpui::{
@@ -21,7 +22,6 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputState},
-    switch::Switch,
     v_flex,
 };
 use music_core::HttpConfig;

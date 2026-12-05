@@ -4,6 +4,7 @@
 //! The app reads the saved values every poll / when it needs them, so these
 //! sections emit no events.
 
+use crate::components::switch::Switch;
 use std::time::Duration;
 
 use gpui::{
@@ -15,7 +16,6 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
-    switch::Switch,
     v_flex,
 };
 use music_core::ai_filter::AiCategory;

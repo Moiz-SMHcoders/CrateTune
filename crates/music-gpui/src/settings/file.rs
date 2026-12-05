@@ -305,6 +305,9 @@ pub struct DiscordConfig {
 pub struct AppearanceConfig {
     #[serde(deserialize_with = "lenient")]
     pub theme: ThemeChoice,
+    /// CrateTune's own look or Material 3 (`m3.rs`).
+    #[serde(deserialize_with = "lenient")]
+    pub style: crate::settings::look_prefs::UiStyle,
     /// Light, dark or the system's appearance.
     #[serde(deserialize_with = "lenient")]
     pub mode: crate::settings::theme_prefs::ColorMode,
@@ -338,6 +341,7 @@ impl Default for AppearanceConfig {
     fn default() -> Self {
         Self {
             theme: ThemeChoice::Dark,
+            style: Default::default(),
             mode: Default::default(),
             font_scale: 1.0,
             language: SYSTEM_LANGUAGE.into(),

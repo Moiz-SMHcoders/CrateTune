@@ -298,9 +298,12 @@ impl MusicApp {
             Vec::new()
         };
         let loading = self.search_box.task.is_some();
+        let m3 = crate::m3::Roles::get(cx).map(|r| r.surface_container_high);
+        // Material 3: ArchiveTune's search bar, a full pill on a container, no outline.
         let field = Input::new(&self.search_input)
             .prefix(IconName::Search)
-            .cleanable(true);
+            .cleanable(true)
+            .when_some(m3, |field, bg| field.rounded_full().bg(bg).bordered(false));
         div()
             .id("search-box")
             .relative()

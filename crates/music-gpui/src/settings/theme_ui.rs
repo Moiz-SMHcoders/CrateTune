@@ -6,6 +6,7 @@
 //! of the settings panel, and follow the settings when they change elsewhere
 //! (presets, imports, scripts).
 
+use crate::components::switch::Switch;
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, Focusable as _, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Rgba, SharedString,
@@ -19,7 +20,6 @@ use gpui_component::{
     input::{Input, InputEvent, InputState},
     select::{SearchableVec, Select, SelectEvent, SelectItem, SelectState},
     slider::{SliderEvent, SliderState},
-    switch::Switch,
     v_flex,
 };
 
@@ -562,8 +562,10 @@ pub(super) fn render(
         .gap_2()
         .children(PRESETS.iter().map(|preset| {
             let selected = preset.matches(&panel.settings);
-            let (bg, surface, dot) =
-                theme::preview(&look_of(preset.choice, preset.custom(&custom), light));
+            let (bg, surface, dot) = theme::preview(
+                &look_of(preset.choice, preset.custom(&custom), light)
+                    .in_style(panel.settings.appearance.style),
+            );
             v_flex()
                 .id(SharedString::from(format!("theme-preset-{}", preset.id)))
                 .w(px(96.))
@@ -590,8 +592,10 @@ pub(super) fn render(
         .gap_2()
         .children(panel.theme_files.files.iter().map(|file| {
             let selected = file.matches(&panel.settings);
-            let (bg, surface, dot) =
-                theme::preview(&look_of(file.choice, file.custom(&custom), light));
+            let (bg, surface, dot) = theme::preview(
+                &look_of(file.choice, file.custom(&custom), light)
+                    .in_style(panel.settings.appearance.style),
+            );
             let id = file.id.clone();
             v_flex()
                 .id(SharedString::from(format!("theme-file-{}", file.id)))

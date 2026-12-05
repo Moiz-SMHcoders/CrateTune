@@ -716,15 +716,26 @@ fn artwork_square(
         let key = display_url(url, side);
         ArtworkCache::global(cx).update(cx, |cache, cx| cache.get_art(&key, pin, cx))
     });
+    let corner = crate::effects::art_radius(side, radius);
+    // Material 3: the image itself is rounded too (a box's rounding doesn't clip
+    // its image), so covers show the shape scale's corners.
+    let m3 = crate::m3::on();
     div()
         .size(side)
         .flex_none()
-        .rounded(crate::effects::art_radius(side, radius))
-        .when(crate::effects::art_shadow(side), |this| this.shadow_lg())
+        .rounded(corner)
+        .when(crate::effects::art_shadow(side) && !m3, |this| {
+            this.shadow_lg()
+        })
         .overflow_hidden()
         .bg(cx.theme().muted)
         .when_some(image, |this, image| {
-            this.child(img(image.source()).size_full().object_fit(ObjectFit::Cover))
+            this.child(
+                img(image.source())
+                    .size_full()
+                    .object_fit(ObjectFit::Cover)
+                    .when(m3, |i| i.rounded(corner)),
+            )
         })
 }
 

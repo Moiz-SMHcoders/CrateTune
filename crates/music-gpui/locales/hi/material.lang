@@ -1,0 +1,5 @@
+# The Material 3 style (Settings → Appearance → Theme → Style).
+settings.appearance.style = शैली
+settings.appearance.style_note = {app} का अपना रूप, या Android जैसा Material 3: आपके एक्सेंट रंग या आर्टवर्क से रंग (Material You), ज़्यादा गोल आकार, Material टाइप और नियंत्रण।
+look.ui_style.cratetune = {app}
+look.ui_style.material = Material 3

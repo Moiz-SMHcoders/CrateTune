@@ -5,6 +5,7 @@
 //! invite (room code and link, or "only this group"), the room's settings, people,
 //! the shared queue with who queued what, reactions, suggestions and the activity.
 
+use crate::components::switch::Switch;
 use std::time::Duration;
 
 use gpui::{
@@ -18,7 +19,6 @@ use gpui_component::{
     h_flex,
     input::{Input, InputState},
     spinner::Spinner,
-    switch::Switch,
     tag::Tag,
     v_flex,
 };

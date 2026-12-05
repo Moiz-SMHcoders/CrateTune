@@ -5,6 +5,7 @@
 //! reporting and sign-out (`account.rs`, `account_list.rs`, `browser_import.rs` and
 //! `play_report.rs` do the work).
 
+use crate::components::switch::Switch;
 use std::cell::Cell;
 
 use gpui::{
@@ -17,7 +18,6 @@ use gpui_component::{
     h_flex,
     input::{Input, InputState},
     spinner::Spinner,
-    switch::Switch,
     v_flex,
 };
 use music_core::innertube::GoogleAccount;

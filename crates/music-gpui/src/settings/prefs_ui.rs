@@ -892,9 +892,22 @@ pub(super) fn choice<T: Copy + PartialEq + 'static>(
         .flex_wrap()
         .children(options.iter().enumerate().map(|(i, &option)| {
             let selected = option == current;
+            let m3 = crate::m3::on();
             Button::new(gpui::SharedString::from(format!("{id}-{i}")))
                 .small()
-                .map(|b| if selected { b.primary() } else { b.outline() })
+                .map(|b| match (m3, selected) {
+                    // Material 3: filter chips (ArchiveTune's ChipsRow): the
+                    // chosen one tonal with a check, the others outlined; pills.
+                    (true, true) => b
+                        .secondary()
+                        .icon(gpui_component::Icon::new(crate::icons::Lucide::Check)),
+                    (true, false) => b.outline(),
+                    (false, true) => b.primary(),
+                    (false, false) => b.outline(),
+                })
+                .when(m3, |b| {
+                    b.rounded(gpui_component::button::ButtonRounded::Size(gpui::px(999.)))
+                })
                 .selected(selected)
                 .label(title(option))
                 .on_click(cx.listener(move |this, _, _, cx| on_pick(this, option, cx)))

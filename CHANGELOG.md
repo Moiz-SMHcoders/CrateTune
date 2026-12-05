@@ -5,6 +5,22 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+* **Material 3 style.** Settings → Appearance → Theme → **Style**: *CrateTune* (the
+  look you know, still the default) or **Material 3**, which makes the app look like
+  ArchiveTune and other Material You apps on Android. It switches at once, no restart.
+  The colours are a full Material 3 scheme (surfaces, containers, primary, secondary,
+  tertiary, outlines) worked out from your accent colour, or from the artwork of the
+  song that is playing with the Dynamic theme, the same way Android does it (HCT colour
+  space, Material Color Utilities). Without an accent it starts from ArchiveTune's
+  coral. Shapes are rounder: pill buttons, chips, search field and navigation, 12 px
+  covers in lists and tiles, 24 px cards, 32 px dialogs. Text follows the Material
+  type scale, and cards have no shadows. The sidebar gets pill-shaped highlights, and
+  the icon rail becomes a Material navigation rail (a pill behind the icon, its label
+  underneath). Switches are Material switches. Light and dark, Pure black and the
+  contrast setting all work with it.
+
 ### Fixed
 
 * **Likes match YouTube Music.** A song you liked as its music video (or the other way

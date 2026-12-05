@@ -161,6 +161,19 @@ pub const ENTRIES: &[Entry] = &[
         "dynamic"
     ),
     entry!(
+        "appearance.style",
+        Appearance,
+        "settings.appearance.theme",
+        "settings.appearance.style",
+        "settings.appearance.style_note",
+        "material",
+        "you",
+        "android",
+        "archivetune",
+        "google",
+        "look"
+    ),
+    entry!(
         "appearance.mode",
         Appearance,
         "settings.appearance.theme",

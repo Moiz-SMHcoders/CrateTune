@@ -2,6 +2,7 @@
 //! (token validation), scrobble rules, Discord Rich Presence with activity
 //! customization, recent scrobble errors.
 
+use crate::components::switch::Switch;
 use gpui::{
     AnyElement, Context, FontWeight, IntoElement, ParentElement as _, SharedString, Styled as _,
     Window, div, prelude::FluentBuilder as _,
@@ -11,7 +12,6 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::Input,
-    switch::Switch,
     v_flex,
 };
 use music_core::discord::DiscordStatus;

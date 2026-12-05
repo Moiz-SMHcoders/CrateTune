@@ -7,6 +7,7 @@
 //! `@sidebar-width=260`, `@queue-width=400`, `@sidebar-hover[=off]` (as if the
 //! pointer were on the rail), `@columns=added:on|album:off|plays:on|duration:off`,
 //! `@bar-button=home:off`, `@window-controls=system|mac|windows`),
+//! `@ui-style=cratetune|material` (Appearance → Theme → Style),
 //! `@theme-mode=light|dark|system`, `@system-appearance=light|dark` (as if the
 //! OS switched; tests), `@theme-switcher[=off]` and `@look-status` (prints the
 //! settings, the effective look, the animation level and what the OS asks for).
@@ -16,7 +17,8 @@ use gpui::{Context, Window};
 use crate::app::MusicApp;
 use crate::settings::bar_prefs::{BarArtworkStyle, GradientDirection};
 use crate::settings::look_prefs::{
-    AppLookStyle, ArtCorners, CardSize, MotionPref, SidebarMode, SmoothWheel, WindowControlsStyle,
+    AppLookStyle, ArtCorners, CardSize, MotionPref, SidebarMode, SmoothWheel, UiStyle,
+    WindowControlsStyle,
 };
 use crate::settings::theme_prefs::ColorMode;
 
@@ -122,6 +124,10 @@ impl MusicApp {
             "window-controls" => match arg.and_then(WindowControlsStyle::parse) {
                 Some(s) => panel.update(cx, |p, cx| p.set_window_controls(s, cx)),
                 None => eprintln!("music-gpui: @window-controls wants system|mac|windows"),
+            },
+            "ui-style" => match arg.and_then(UiStyle::parse) {
+                Some(s) => panel.update(cx, |p, cx| p.set_ui_style(s, cx)),
+                None => eprintln!("music-gpui: @ui-style wants cratetune|material"),
             },
             "theme-mode" => match arg.and_then(ColorMode::parse) {
                 Some(m) => panel.update(cx, |p, cx| p.set_color_mode(m, cx)),
