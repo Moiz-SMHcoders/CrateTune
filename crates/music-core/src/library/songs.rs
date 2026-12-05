@@ -575,6 +575,28 @@ impl Library {
         self.set_in_library_at(track, Some(now_ms()))
     }
 
+    /// YouTube songs (not local files) marked as in the library, likes aside.
+    pub fn in_library_ids(&self) -> Result<Vec<String>> {
+        self.read(|c| {
+            let mut stmt = c.prepare(
+                "SELECT id FROM song WHERE in_library_at IS NOT NULL AND local_path IS NULL",
+            )?;
+            stmt.query_map([], |r| r.get(0))?.collect()
+        })
+    }
+
+    /// Takes a song out of the library and nothing else: a like stays (a library
+    /// sync's stale songs, ArchiveTune's `copy(inLibrary = null)`).
+    pub fn unmark_in_library(&self, video_id: &str) -> Result<()> {
+        self.read(|c| {
+            c.execute(
+                "UPDATE song SET in_library_at = NULL WHERE id = ?1",
+                [video_id],
+            )
+        })?;
+        Ok(())
+    }
+
     /// Removes from the library; this also unlikes it (ArchiveTune's `toggleLibrary`).
     pub fn remove_from_library(&self, video_id: &str) -> Result<()> {
         self.read(|c| {

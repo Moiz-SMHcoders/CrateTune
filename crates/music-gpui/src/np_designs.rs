@@ -684,7 +684,8 @@ impl MusicApp {
         let time_size = (viewport.width.as_f32() / 11.).clamp(56., 120.);
         let total = self.playback.duration.unwrap_or_default();
         let playing = self.playback.status == PlaybackStatus::Playing;
-        let text_button = |id: &'static str, label: &'static str| {
+        // GPUI allows one hover style per element: the play button passes its own.
+        let text_button = |id: &'static str, label: &'static str, hover: Hsla| {
             div()
                 .id(id)
                 .px_3()
@@ -695,7 +696,7 @@ impl MusicApp {
                 .text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
-                .hover(|s| s.bg(ink(0.12)))
+                .hover(move |s| s.bg(hover))
                 .child(label)
         };
         let keep = self.np.gestures.empty_close;
@@ -777,7 +778,7 @@ impl MusicApp {
                     .gap_2()
                     .when(el.has(E::Skip), |this| {
                         this.child(
-                            text_button("np-min-prev", t!("tray.previous"))
+                            text_button("np-min-prev", t!("tray.previous"), ink(0.12))
                                 .on_click(cx.listener(|this, _, _, cx| this.previous_track(cx))),
                         )
                     })
@@ -789,15 +790,15 @@ impl MusicApp {
                             } else {
                                 t!("common.play")
                             },
+                            ink(0.8),
                         )
                         .bg(ink(0.92))
                         .text_color(crate::theme::paper(1.))
-                        .hover(|s| s.bg(ink(0.8)))
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_playback(cx))),
                     )
                     .when(el.has(E::Skip), |this| {
                         this.child(
-                            text_button("np-min-next", t!("tray.next"))
+                            text_button("np-min-next", t!("tray.next"), ink(0.12))
                                 .on_click(cx.listener(|this, _, _, cx| this.next_track(cx))),
                         )
                     })

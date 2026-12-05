@@ -613,20 +613,21 @@ Signed in, the heart and YouTube Music's thumbs up are the same thing, both ways
   YouTube Music can't be reached, the like is kept here and sent later (every few
   minutes, and before each sync) — the toast says so. If your sign-in expired, the toast
   says that instead and the like waits until you sign in again.
-* **Liked elsewhere** (phone, browser, ArchiveTune) shows up here by itself: CrateTune
-  syncs your liked songs when it starts (unless it just did), every 45 minutes, when you
-  come back to the window after a while and when you open the Liked tab; the whole
-  library every 6 hours, and right after signing in or switching account. A song you
-  play also asks YouTube Music for its like or dislike a few seconds in, so a song liked
-  on your phone shows the filled heart as soon as you play it.
-* **Unliked elsewhere**: the next sync removes it from Liked songs. YouTube Music is the
-  source of truth; your local files keep their likes.
+* **Liked elsewhere** (phone, browser, ArchiveTune) shows up here at the next sync. Syncs
+  work exactly as in ArchiveTune: the whole library when CrateTune starts, after signing in
+  and after switching account; your liked songs whenever you open the Liked tab; and
+  **Sync now**.
+* **Unliked elsewhere**: a sync only ever adds likes, so a song unliked on your phone
+  stays liked here until you unlike it here too, or switch account (that sync makes your
+  likes exactly YouTube Music's). Your local files keep their likes. Library songs, saved
+  albums, subscribed artists and playlists do follow YouTube Music, unless YouTube sends
+  back an empty list.
 * **Dislike** (thumbs down): in a song's menu, beside the heart on Now Playing (Split
   design), and as an optional player-bar button (Settings → Player bar). It dislikes the
   song on YouTube Music, removes a like, skips the song if it is playing (turn off with
   **Skip songs you dislike**), and keeps it out of radio and autoplay. Choose **Remove
   dislike** to take it back. YouTube Music has no list of disliked songs, so dislikes made
-  elsewhere arrive when you play the song.
+  elsewhere don't arrive (YouTube Music has no list of them).
 * The Liked tab shows when your likes were last synced, with a **Sync now** button.
   Settings → Account → **Sync with YouTube Music automatically** (on by default) turns
   the background syncs off; **Sync now**, signing in and switching account still sync.
