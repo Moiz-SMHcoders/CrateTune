@@ -45,6 +45,9 @@ pub struct RegionKey {
 pub struct Region {
     key: RegionKey,
     render: RegionRender,
+    /// The pending timed re-render: one at a time, so renders for other reasons
+    /// don't start more chains of wake-ups (a moving wave asks every 50 ms).
+    wake: Option<(std::time::Instant, gpui::Task<()>)>,
 }
 
 impl Render for Region {
@@ -64,14 +67,25 @@ impl Render for Region {
             (element, frame.finish(window))
         });
         if let Some(at) = wake {
-            let delay = at.saturating_duration_since(std::time::Instant::now());
-            cx.spawn(async move |this, cx| {
-                cx.background_executor()
-                    .timer(delay.max(Duration::from_millis(1)))
-                    .await;
-                this.update(cx, |_, cx| cx.notify()).ok();
-            })
-            .detach();
+            let now = std::time::Instant::now();
+            let pending = self
+                .wake
+                .as_ref()
+                .is_some_and(|(t, _)| *t <= at && *t > now);
+            if !pending {
+                let delay = at.saturating_duration_since(now);
+                let task = cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(delay.max(Duration::from_millis(1)))
+                        .await;
+                    this.update(cx, |this, cx| {
+                        this.wake = None;
+                        cx.notify();
+                    })
+                    .ok();
+                });
+                self.wake = Some((at, task));
+            }
         }
         element
     }
@@ -103,7 +117,11 @@ pub fn sync(
             region.clone()
         }
         None => {
-            let region = cx.new(|_| Region { key, render });
+            let region = cx.new(|_| Region {
+                key,
+                render,
+                wake: None,
+            });
             *slot = Some(region.clone());
             region
         }

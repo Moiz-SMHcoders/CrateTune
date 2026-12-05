@@ -3,3 +3,7 @@ settings.appearance.style = Gaya
 settings.appearance.style_note = Tampilan khas {app}, atau Material 3 seperti di Android: warna dari aksen Anda atau sampul (Material You), bentuk lebih bulat, huruf dan kontrol Material.
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Font Material
+settings.appearance.m3_font_note = Teks dalam Poppins, font aplikasi Android (sudah disertakan). Mati: font sistem, atau font yang dipilih di Sesuaikan tema.
+settings.appearance.m3_seek = Bilah posisi
+settings.appearance.m3_seek_note = Dalam gaya Material 3, di Sedang diputar dan bilah pemutar: gelombang saat diputar yang menjadi datar saat dijeda, bilah tebal, atau garis tipis.

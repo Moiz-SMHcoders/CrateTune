@@ -3,3 +3,7 @@ settings.appearance.style = Style
 settings.appearance.style_note = L’apparence propre à {app}, ou Material 3 comme sur Android : couleurs tirées de votre couleur d’accent ou de la pochette (Material You), formes plus arrondies, typographie et contrôles Material.
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Police Material
+settings.appearance.m3_font_note = Le texte en Poppins, la police de l’app Android (incluse). Désactivée : la police du système ou celle choisie dans Personnaliser le thème.
+settings.appearance.m3_seek = Barre de progression
+settings.appearance.m3_seek_note = Dans le style Material 3, dans Lecture en cours et la barre du lecteur : une vague pendant la lecture qui s’aplatit en pause, une barre épaisse ou une ligne fine.

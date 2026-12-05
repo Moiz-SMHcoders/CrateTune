@@ -3,3 +3,7 @@ settings.appearance.style = スタイル
 settings.appearance.style_note = {app} 独自の外観、または Android のような Material 3：アクセントカラーやアートワークから作る色（Material You）、より丸い形、Material の文字とコントロール。
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Material フォント
+settings.appearance.m3_font_note = テキストを Android アプリのフォント Poppins（同梱）で表示します。オフ：システムのフォント、または「テーマをカスタマイズ」で選んだフォント。
+settings.appearance.m3_seek = シークバー
+settings.appearance.m3_seek_note = Material 3 スタイルの再生画面とプレーヤーバーで：再生中は波、一時停止で平らになる線、太いバー、細い線から選べます。

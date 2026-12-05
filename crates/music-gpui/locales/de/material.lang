@@ -3,3 +3,7 @@ settings.appearance.style = Stil
 settings.appearance.style_note = Das eigene Aussehen von {app} oder Material 3 wie unter Android: Farben aus deiner Akzentfarbe oder dem Cover (Material You), rundere Formen, Material-Schrift und -Bedienelemente.
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Material-Schrift
+settings.appearance.m3_font_note = Der Text in Poppins, der Schrift der Android-App (mitgeliefert). Aus: die Systemschrift oder die in „Design anpassen“ gewählte Schrift.
+settings.appearance.m3_seek = Fortschrittsleiste
+settings.appearance.m3_seek_note = Im Material-3-Stil, in „Wird gespielt“ und der Player-Leiste: eine Welle beim Abspielen, die bei Pause flach wird, ein dicker Balken oder eine dünne Linie.

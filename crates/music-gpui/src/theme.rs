@@ -352,6 +352,8 @@ pub struct Look {
     pub choice: ThemeChoice,
     /// CrateTune's own look or Material 3 (`m3.rs`).
     pub style: UiStyle,
+    /// Material 3: Poppins (when no font of its own is picked).
+    pub m3_font: bool,
     /// Light mode (Appearance → Mode, with "Follow system" already resolved).
     pub light: bool,
     pub font_scale: f32,
@@ -373,6 +375,7 @@ impl Look {
         Look {
             choice,
             style: UiStyle::CrateTune,
+            m3_font: false,
             light: false,
             font_scale: 1.0,
             custom,
@@ -406,6 +409,7 @@ impl Look {
     pub fn same_but_art(&self, other: &Look) -> bool {
         self.choice == other.choice
             && self.style == other.style
+            && self.m3_font == other.m3_font
             && self.light == other.light
             && self.font_scale == other.font_scale
             && self.custom == other.custom
@@ -1275,7 +1279,9 @@ pub fn apply(look: &Look, resolved: &Resolved, cx: &mut App) {
     }
     let custom = &look.custom;
     let font_scale = look.font_scale;
-    let font = if custom.font_family.is_empty() {
+    let font = if custom.font_family.is_empty() && material.is_some() && look.m3_font {
+        crate::m3::font_family(cx)
+    } else if custom.font_family.is_empty() {
         stock.font_family.clone()
     } else {
         SharedString::from(custom.font_family.clone())

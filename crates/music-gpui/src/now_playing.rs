@@ -61,6 +61,27 @@ const HIRES_KEEP: usize = 8;
 
 const OPEN: Spec = Spec::ms(320, ease_out_cubic);
 const CLOSE: Spec = Spec::ms(260, ease_in_out_cubic);
+/// Material 3: Now Playing grows out of the floating player bar (a container
+/// transform): 400 ms on the emphasized curve to open, 300 ms on the emphasized
+/// accelerate one (leaving) to close.
+fn open_spec() -> Spec {
+    if crate::m3::on() {
+        crate::m3::motion::spec(crate::m3::motion::MEDIUM4, crate::m3::motion::emphasized)
+    } else {
+        OPEN
+    }
+}
+
+fn close_spec() -> Spec {
+    if crate::m3::on() {
+        crate::m3::motion::spec(
+            crate::m3::motion::MEDIUM2,
+            crate::m3::motion::emphasized_accelerate,
+        )
+    } else {
+        CLOSE
+    }
+}
 const BACKDROP_FADE: Spec = Spec::ms(500, ease_in_out_cubic);
 const ICON_MORPH: Spec = Spec::ms(260, ease_out_cubic);
 /// Redraw interval of the glow background when nothing else animates.
@@ -197,6 +218,14 @@ pub struct NowPlaying {
     pub(crate) probe_gen: u32,
     /// The design on screen doesn't show its defaults (its artwork may give way).
     pub(crate) customized: bool,
+    /// Material 3's seek bar: the wave's height (0 flat, paused; 1 playing),
+    /// pointer input, and when the region drawing it wants its next frame
+    /// (`take_video_wake` hands it on).
+    pub(crate) seek_amp: std::cell::RefCell<Tween<f32>>,
+    pub(crate) seek_input: Rc<Cell<crate::components::progress::TrackInput>>,
+    pub(crate) seek_wake: Cell<Option<Instant>>,
+    /// Material 3: the scheme of the current artwork (track, light, roles).
+    m3_roles: std::cell::RefCell<Option<(String, bool, crate::m3::Roles)>>,
 }
 
 impl NowPlaying {
@@ -238,6 +267,10 @@ impl NowPlaying {
             customize: false,
             probe_gen: 0,
             customized: false,
+            seek_amp: std::cell::RefCell::new(Tween::new(0.)),
+            seek_input: Rc::default(),
+            seek_wake: Cell::new(None),
+            m3_roles: std::cell::RefCell::new(None),
         }
     }
 }
@@ -268,7 +301,7 @@ impl MusicApp {
         self.ensure_lyrics(&track, cx);
         self.ensure_hires(&track, cx);
         self.np.open = true;
-        self.np.reveal.animate_to(1., OPEN, Instant::now());
+        self.np.reveal.animate_to(1., open_spec(), Instant::now());
         window.focus(&self.np.focus, cx);
         self.fullscreen_on_np_open(window, cx);
         cx.notify();
@@ -280,7 +313,7 @@ impl MusicApp {
         self.np.lyrics_view = false;
         self.np.queue_view = false;
         self.np.customize = false;
-        self.np.reveal.animate_to(0., CLOSE, Instant::now());
+        self.np.reveal.animate_to(0., close_spec(), Instant::now());
         window.focus(&self.focus, cx);
         self.fullscreen_on_np_close(window, cx);
         cx.notify();
@@ -667,7 +700,7 @@ impl MusicApp {
             Some((view, false)) => (None, Some(view)),
             None => (None, None),
         };
-        div()
+        let screen = div()
             .id("now-playing")
             .key_context("NowPlaying")
             .track_focus(&self.np.focus)
@@ -675,7 +708,7 @@ impl MusicApp {
             .absolute()
             .left_0()
             // Reduced motion: a fade instead of the slide up.
-            .top(if crate::effects::ambient_motion() {
+            .top(if crate::effects::ambient_motion() && !crate::m3::on() {
                 top + viewport.height * (1. - reveal)
             } else {
                 top
@@ -695,7 +728,38 @@ impl MusicApp {
             .children(empty)
             .child(v_flex().absolute().inset_0().child(header).child(body))
             .children(viz_over)
-            .children(self.render_np_customize(ElementView::Np(chosen), viewport, cx))
+            .children(self.render_np_customize(ElementView::Np(chosen), viewport, cx));
+        if !(crate::m3::on() && crate::m3::motion::moves()) || reveal >= 1. {
+            return screen.into_any_element();
+        }
+        // Material 3's container transform: a window onto the full screen that
+        // grows from the floating player bar's bounds to the whole area (the
+        // content stays put, so nothing is laid out again per frame); the
+        // content fades in over the first half.
+        use crate::components::player_bar::{BAR_HEIGHT, M3_INSET, m3_inner_height};
+        let window_h = viewport.height + top;
+        let lerp = |a: Pixels, b: Pixels| a + (b - a) * reveal;
+        let (from_left, from_top) = (px(M3_INSET.0), window_h - px(BAR_HEIGHT - M3_INSET.1));
+        let left = lerp(from_left, px(0.));
+        let clip_top = lerp(from_top, top);
+        let width = lerp(viewport.width - from_left * 2., viewport.width);
+        let height = lerp(px(m3_inner_height()), viewport.height);
+        div()
+            .absolute()
+            .left(left)
+            .top(clip_top)
+            .w(width)
+            .h(height)
+            .overflow_hidden()
+            .child(
+                div()
+                    .absolute()
+                    .left(-left)
+                    .top(-clip_top)
+                    .w(viewport.width)
+                    .h(window_h)
+                    .child(screen),
+            )
             .into_any_element()
     }
 
@@ -1193,7 +1257,18 @@ impl MusicApp {
         frame: &mut Frame,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
-        self.artwork_shaped(track, side, Some((side * 0.035).max(px(6.))), frame, cx)
+        // Material 3: ArchiveTune's player artwork corners (16 dp by default) on
+        // the shape scale: large (24) for the big cover, medium below 200 px.
+        let radius = if crate::m3::on() {
+            px(crate::m3::shape(if side >= px(200.) {
+                crate::m3::Shape::Large
+            } else {
+                crate::m3::Shape::Medium
+            }))
+        } else {
+            (side * 0.035).max(px(6.))
+        };
+        self.artwork_shaped(track, side, Some(radius), frame, cx)
     }
 
     /// The 544 px art of `track` (the list thumbnail while it loads).
@@ -1283,10 +1358,44 @@ impl MusicApp {
         self.artwork_gestures(slot, pill, cx)
     }
 
+    /// Material 3: the colour roles Now Playing's controls take. ArchiveTune
+    /// colours its player from the artwork, so this is the scheme seeded by the
+    /// current cover's main colour (made once per track), else the app's.
+    pub(crate) fn np_m3_roles(&self, cx: &App) -> Option<crate::m3::Roles> {
+        let app = *crate::m3::Roles::get(cx)?;
+        let light = crate::theme::is_light();
+        let Some((id, art)) = self
+            .current_video_id()
+            .and_then(|id| match self.hires.get(id) {
+                Some(HiRes::Ready {
+                    art_colors: Some(c),
+                    ..
+                }) => Some((id.to_owned(), *c)),
+                _ => None,
+            })
+        else {
+            return Some(app);
+        };
+        let mut cache = self.np.m3_roles.borrow_mut();
+        if let Some((cached, l, roles)) = cache.as_ref()
+            && *cached == id
+            && *l == light
+        {
+            return Some(*roles);
+        }
+        let seed = crate::m3::rgb_of(art.primary().to_hsla());
+        let roles = crate::m3::Roles::new(seed, None, !light, 0.);
+        *cache = Some((id, light, roles));
+        Some(roles)
+    }
+
     /// Progress bar (click to seek) and elapsed / remaining time, as far as the
     /// design shows them.
     pub(crate) fn progress_view(&self, position: Duration, cx: &mut Context<Self>) -> Option<Div> {
-        let fill = AppColors::get(cx).np_progress;
+        let fill = match self.np_m3_roles(cx) {
+            Some(r) => r.primary,
+            None => AppColors::get(cx).np_progress,
+        };
         self.progress_parts(position, px(4.), ink(0.22), fill, ink(0.6), cx)
     }
 
@@ -1357,6 +1466,9 @@ impl MusicApp {
         progress_fill: Hsla,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
+        if crate::m3::on() {
+            return self.m3_progress_bar(position, progress_fill, cx);
+        }
         let total = self.playback.duration.unwrap_or_default();
         let frac = self.played(position);
         let bounds_cell = self.np.progress_bounds.clone();
@@ -1404,6 +1516,113 @@ impl MusicApp {
             )
     }
 
+    /// Material 3: the seek bar of Appearance → Now Playing → Seek bar (Wavy,
+    /// Thick or Simple) in `fill`; drag to seek. The wave moves at ~20 fps while
+    /// playing on screen with full motion (the drawing view's frame is woken
+    /// through `seek_wake`), and calms to a flat line over 450 ms when paused.
+    fn m3_progress_bar(
+        &self,
+        position: Duration,
+        fill: Hsla,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        use crate::components::bar_fx::ANIM_INTERVAL;
+        use crate::components::progress::{ProgressTrack, TrackEvent, TrackLook, TrackParams};
+        let style = self
+            .settings
+            .read(cx)
+            .settings()
+            .now_playing
+            .m3_seek
+            .style();
+        let total = self.playback.duration.unwrap_or_default();
+        let now = Instant::now();
+        let playing = self.playback.status == PlaybackStatus::Playing;
+        let dragging = self.np.seek_input.get().dragging;
+        let wavy = style == crate::settings::bar_prefs::ProgressStyle::Wavy;
+        let amplitude = {
+            let mut amp = self.np.seek_amp.borrow_mut();
+            let moving = playing && !dragging && crate::m3::motion::moves();
+            amp.animate_to(
+                if moving { 1. } else { 0. },
+                crate::m3::motion::spec(crate::m3::motion::LONG1, crate::m3::motion::emphasized),
+                now,
+            );
+            if amp.is_running(now) {
+                self.np.seek_wake.set(Some(now + Duration::from_millis(16)));
+            }
+            amp.value(now)
+        };
+        // Half a wavelength per second (ArchiveTune's speed), from the clock.
+        let phase = if wavy && amplitude > 0. {
+            self.np.seek_wake.set(Some(
+                self.np
+                    .seek_wake
+                    .get()
+                    .map_or(now + ANIM_INTERVAL, |w| w.min(now + ANIM_INTERVAL)),
+            ));
+            let t = crate::m3::motion::epoch().elapsed().as_secs_f32();
+            (t * std::f32::consts::PI) % std::f32::consts::TAU
+        } else {
+            0.
+        };
+        let frac = match self.scrub {
+            Some(s) if !total.is_zero() => (s / total.as_secs_f32()).clamp(0., 1.),
+            _ => self.played(position),
+        };
+        let total_secs = total.as_secs_f32();
+        let track = ProgressTrack::new(
+            "np-m3-seek",
+            TrackParams {
+                style,
+                frac,
+                hover: None,
+                reveal: 0.,
+                amplitude,
+                phase,
+                spectrum: None,
+                peak_caps: false,
+                waveform: None,
+                wave_fade: 0.,
+                enabled: !total.is_zero(),
+                look: TrackLook {
+                    played: fill,
+                    rail: fill.opacity(crate::components::progress::M3_WAVE_RAIL),
+                    thumb: fill,
+                    ghost: fill.opacity(0.4),
+                },
+                height: px(18.),
+                scale: 1.,
+            },
+            self.np.seek_input.clone(),
+        )
+        .on_event(Rc::new(move |event, _, cx| {
+            let seconds = |f: f32| (f * total_secs).clamp(0., total_secs);
+            match event {
+                TrackEvent::Press(f) | TrackEvent::Drag(f) => {
+                    crate::app::update_app(cx, |app, cx| {
+                        app.scrub = Some(seconds(f));
+                        cx.notify();
+                    });
+                }
+                TrackEvent::Release(f) => {
+                    crate::app::update_app(cx, |app, cx| {
+                        app.scrub = None;
+                        app.seek_to(Duration::from_secs_f32(seconds(f)), cx);
+                    });
+                }
+                TrackEvent::Hover(_) | TrackEvent::Scroll(_) => {}
+            }
+        }));
+        div()
+            .id("np-progress")
+            .w_full()
+            .h(px(18.))
+            .flex()
+            .items_center()
+            .child(track)
+    }
+
     /// Previous / play-pause / next (as far as the design shows them); `scale` 1
     /// = the full-size buttons.
     pub(crate) fn transport_view(
@@ -1432,13 +1651,21 @@ impl MusicApp {
             .play_morph
             .animate_to(if playing { 1. } else { 0. }, ICON_MORPH, frame.now);
         let morph = frame.get(&self.np.play_morph);
+        // Material 3: ArchiveTune's big filled play button in the primary
+        // colour, round when paused and a rounded square (28 of 68) while playing
+        // (its `cinematicPlayPauseCorner`); previous / next on tonal circles.
+        let m3 = self.np_m3_roles(cx);
+        let icon_ink = |shown: f32| match m3 {
+            Some(r) => r.on_primary.opacity(shown),
+            None => crate::theme::paper(shown),
+        };
         let icon = |name: IconName, shown: f32, turn: f32| {
             let s = 0.35 + 0.65 * shown;
             svg()
                 .absolute()
                 .size(px(30. * scale))
                 .path(name.path())
-                .text_color(crate::theme::paper(shown))
+                .text_color(icon_ink(shown))
                 .with_transformation(Transformation::scale(size(s, s)).with_rotation(radians(turn)))
         };
         // A Music Together guest without control: dimmed, and the row says why.
@@ -1449,47 +1676,75 @@ impl MusicApp {
                 status,
                 PlaybackStatus::Playing | PlaybackStatus::Paused | PlaybackStatus::Ended
             );
+        let side = 68. * scale;
+        let (play_bg, play_hover) = match m3 {
+            Some(r) => (
+                r.primary.opacity(if can_toggle { 1. } else { 0.38 }),
+                crate::m3::Roles::layer(r.primary, r.on_primary, crate::m3::HOVER),
+            ),
+            None => (ink(if can_toggle { 0.95 } else { 0.4 }), ink(0.82)),
+        };
+        let play_radius = if m3.is_some() {
+            side / 2. + (28. * scale - side / 2.) * morph
+        } else {
+            side / 2.
+        };
         let play_button = div()
             .id("np-play")
-            .size(px(68. * scale))
+            .size(px(side))
             .flex_none()
-            .rounded_full()
-            .bg(ink(if can_toggle { 0.95 } else { 0.4 }))
+            .rounded(px(play_radius))
+            .bg(play_bg)
             .shadow_lg()
             .flex()
             .items_center()
             .justify_center()
             .when(can_toggle, |this| {
                 this.cursor_pointer()
-                    .hover(|s| s.bg(ink(0.82)))
+                    .hover(move |s| s.bg(play_hover))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_playback(cx)))
             })
             .when(busy, |this| {
-                this.child(Spinner::new().large().color(crate::theme::paper(1.)))
+                this.child(Spinner::new().large().color(icon_ink(1.)))
             })
             .when(!busy, |this| {
                 this.child(icon(IconName::Play, 1. - morph, -morph * 1.6))
                     .child(icon(IconName::Pause, morph, (1. - morph) * 1.6))
             });
 
-        // Previous / next: white glyphs on a translucent circle.
+        // Previous / next: white glyphs on a translucent circle (Material 3:
+        // tonal, the secondary container).
         let skip = |id: &'static str, icon: AppIcon, enabled: bool| {
+            let (fill, hover, glyph) = match m3 {
+                Some(r) => (
+                    r.secondary_container,
+                    crate::m3::Roles::layer(
+                        r.secondary_container,
+                        r.on_secondary_container,
+                        crate::m3::HOVER,
+                    ),
+                    r.on_secondary_container
+                        .opacity(if enabled { 1. } else { 0.38 }),
+                ),
+                None => (ink(0.), ink(0.14), ink(if enabled { 0.92 } else { 0.35 })),
+            };
             div()
                 .id(id)
-                .size(px(48. * scale))
+                .size(px(if m3.is_some() { 56. } else { 48. } * scale))
                 .flex_none()
                 .rounded_full()
+                .bg(fill)
                 .flex()
                 .items_center()
                 .justify_center()
                 .when(enabled, |this| {
-                    this.cursor_pointer().hover(|s| s.bg(ink(0.14)))
+                    this.cursor_pointer().hover(move |s| s.bg(hover))
                 })
                 .child(
                     svg()
                         .size(px(26. * scale))
                         .path(icon.path())
-                        .text_color(ink(if enabled { 0.92 } else { 0.35 })),
+                        .text_color(glyph),
                 )
         };
         let has_track = self.playback.track.is_some() && lock.is_none();

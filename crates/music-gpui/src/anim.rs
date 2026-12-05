@@ -86,7 +86,13 @@ impl<T: Interpolate + Copy + PartialEq> Tween<T> {
     fn progress(&self, now: Instant) -> f32 {
         let begin = self.start + self.spec.delay;
         if self.spec.duration.is_zero() {
-            return if now >= begin { 1.0 } else { 0.0 };
+            // Without a delay it is settled at once, also for a `now` taken a
+            // moment before the tween was made (a frame's start time).
+            return if now >= begin || self.spec.delay.is_zero() {
+                1.0
+            } else {
+                0.0
+            };
         }
         let elapsed = now.saturating_duration_since(begin);
         (elapsed.as_secs_f32() / self.spec.duration.as_secs_f32()).min(1.0)
@@ -235,5 +241,26 @@ impl RenderRate {
         self.window_start = Some(now);
         self.frames = 0;
         self.gaps.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_tween_is_settled_also_for_an_earlier_frame_time() {
+        // A frame's `now` is taken before the views it renders make their tweens.
+        let frame_now = Instant::now();
+        let t = Tween::new(1.0f32);
+        assert!(!t.is_running(frame_now));
+        assert_eq!(t.value(frame_now), 1.0);
+        // A delayed jump still waits for its delay.
+        let mut d = Tween::new(0.0f32);
+        d.from = 0.;
+        d.to = 1.;
+        d.spec = Spec::ms(0, linear).delayed(Duration::from_secs(60));
+        d.start = Instant::now();
+        assert!(d.is_running(Instant::now()));
     }
 }

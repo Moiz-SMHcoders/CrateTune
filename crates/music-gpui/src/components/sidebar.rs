@@ -58,6 +58,36 @@ const HANDLE: f32 = 6.;
 /// Sliding out / back in.
 const EXPAND: Spec = Spec::ms(200, ease_out_cubic);
 const COLLAPSE: Spec = Spec::ms(170, ease_out_cubic);
+
+/// Material 3: the slide on the emphasized curve (medium durations), the
+/// active indicator's growth (emphasized decelerate), and the cross-fade
+/// that replaces the slide with reduced motion.
+fn expand_spec() -> Spec {
+    if crate::m3::on() {
+        crate::m3::motion::spec(crate::m3::motion::MEDIUM2, crate::m3::motion::emphasized)
+    } else {
+        EXPAND
+    }
+}
+
+fn collapse_spec() -> Spec {
+    if crate::m3::on() {
+        crate::m3::motion::spec(crate::m3::motion::MEDIUM1, crate::m3::motion::emphasized)
+    } else {
+        COLLAPSE
+    }
+}
+
+fn pill_spec() -> Spec {
+    crate::m3::motion::spec(
+        crate::m3::motion::MEDIUM1,
+        crate::m3::motion::emphasized_decelerate,
+    )
+}
+
+fn fade_spec() -> Spec {
+    crate::m3::motion::spec(crate::m3::motion::SHORT4, crate::m3::motion::emphasized)
+}
 /// Expand on hover waits this long, so passing over the rail doesn't open it.
 const HOVER_DELAY: std::time::Duration = std::time::Duration::from_millis(70);
 /// A rail entry's icon sits this much further right than a full one's (it is
@@ -90,6 +120,16 @@ pub struct Panels {
     /// A slide started and the root was told (it lays the content's layer out
     /// along the sliding edge over a window material).
     slide_told: bool,
+    /// Material 3 with reduced motion: the rail and the full sidebar cross-fade
+    /// (1 = full) while the column's width changes at once.
+    fade: Option<Tween<f32>>,
+    /// Material 3: the active entry's indicator, 0 → 1 when the selection moves
+    /// (the rail's pill grows from its centre, the drawer's fades in), and the
+    /// entry it belongs to.
+    pill: Option<Tween<f32>>,
+    pill_key: Option<&'static str>,
+    /// The indicator's value this render (set before the entries are built).
+    pill_now: f32,
 }
 
 impl Panels {
@@ -270,20 +310,58 @@ impl MusicApp {
             rail_width()
         };
         let dragging = self.panels.drag.is_some();
+        let m3 = crate::m3::on();
+        // Material 3 with reduced motion: no slide, a cross-fade.
+        let fading = m3 && !crate::m3::motion::moves();
         let column = self.panels.column.get_or_insert_with(|| Tween::new(target));
-        if dragging {
-            // Follows the pointer as it is.
+        if dragging || (fading && column.value(now) != target) {
+            // Follows the pointer as it is (reduced motion: changes at once).
             *column = Tween::new(target);
         } else {
             let spec = if target > rail_width() {
-                EXPAND
+                expand_spec()
             } else {
-                COLLAPSE
+                collapse_spec()
             };
             column.animate_to(target, spec, now);
         }
         let width = frame.get(column);
         let sliding = (width - target).abs() > 0.5;
+        let full_now = if mode == SidebarMode::Full { 1. } else { 0. };
+        let fade = if fading {
+            let fade = self.panels.fade.get_or_insert_with(|| Tween::new(full_now));
+            fade.animate_to(full_now, fade_spec(), now);
+            frame.get(fade)
+        } else {
+            self.panels.fade = None;
+            full_now
+        };
+        // Material 3: the active entry's indicator grows / fades in when the
+        // selection moves.
+        let active_key = {
+            let current = self.router.route();
+            if matches!(current, Route::Settings { .. }) {
+                Some("settings")
+            } else {
+                view.items
+                    .entries()
+                    .filter(|(_, shown)| *shown)
+                    .find_map(|(item, _)| match item {
+                        NavItem::Page { key, route, .. } if route().same_page(current) => {
+                            Some(*key)
+                        }
+                        _ => None,
+                    })
+            }
+        };
+        let pill = self.panels.pill.get_or_insert_with(|| Tween::new(1.));
+        if m3 && active_key != self.panels.pill_key {
+            if self.panels.pill_key.is_some() {
+                pill.animate_from(0., 1., pill_spec(), now);
+            }
+            self.panels.pill_key = active_key;
+        }
+        self.panels.pill_now = if m3 { frame.get(pill) } else { 1. };
         // Once per slide: the root re-renders and follows the slide's frames itself.
         if sliding != self.panels.slide_told {
             self.panels.slide_told = sliding;
@@ -291,7 +369,40 @@ impl MusicApp {
                 cx.notify();
             }
         }
-        let shown = if sliding {
+        let shown = if m3 && (sliding || (fade > 0. && fade < 1.)) {
+            // Material 3: the rail and the full sidebar cross-fade on the way
+            // (their entries differ in height, so a hand-over would jump).
+            let (w, l) = if sliding {
+                (width, labels(width, full))
+            } else {
+                (target, fade)
+            };
+            div()
+                .relative()
+                .flex_none()
+                .h_full()
+                .w(px(w))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .h_full()
+                        .opacity(1. - l)
+                        .child(self.sidebar_panel(&view, true, rail_width(), 0., "rail-", cx)),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .h_full()
+                        .opacity(l)
+                        .child(self.sidebar_panel(&view, false, full, l, "", cx)),
+                )
+                .into_any_element()
+        } else if sliding {
             // On its way: the full sidebar, clipped, its titles fading.
             div()
                 .flex_none()
@@ -412,6 +523,7 @@ impl MusicApp {
         );
 
         let m3 = crate::m3::Roles::get(cx).copied();
+        let pill_now = self.panels.pill_now;
         let entry =
             |id: SharedString, icon: Lucide, title: Key, route: Route, cx: &mut Context<Self>| {
                 let active = route.same_page(&current);
@@ -419,7 +531,8 @@ impl MusicApp {
                     let on_click = cx.listener(move |this, _, window, cx| {
                         this.navigate_click(route.clone(), window, cx)
                     });
-                    return m3_entry(id, icon, title, active, rail, labels, nudge, &r)
+                    let pill = if active { pill_now } else { 1. };
+                    return m3_entry(id, icon, title, active, rail, labels, nudge, pill, &r)
                         .on_click(on_click);
                 }
                 h_flex()
@@ -710,11 +823,18 @@ fn m3_entry(
     rail: bool,
     labels: f32,
     nudge: f32,
+    pill: f32,
     r: &crate::m3::Roles,
 ) -> gpui::Stateful<Div> {
     use crate::m3::{HOVER, PRESSED};
+    // The indicator's entrance: the rail's pill grows from its centre (fades
+    // with reduced motion), the drawer's fades in.
+    let grows = rail && crate::m3::motion::moves();
     let (indicator, content) = if active {
-        (r.secondary_container, r.on_secondary_container)
+        (
+            r.secondary_container.opacity(if grows { 1. } else { pill }),
+            r.on_secondary_container,
+        )
     } else {
         (r.secondary_container.opacity(0.), r.on_surface_variant)
     };
@@ -733,7 +853,7 @@ fn m3_entry(
             .child(
                 h_flex()
                     .id("indicator")
-                    .w(px(56.))
+                    .w(px(if grows { 56. * pill } else { 56. }))
                     .h(px(32.))
                     .flex_none()
                     .justify_center()

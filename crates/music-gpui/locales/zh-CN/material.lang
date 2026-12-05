@@ -3,3 +3,7 @@ settings.appearance.style = 样式
 settings.appearance.style_note = {app} 自己的外观，或像 Android 上的 Material 3：颜色取自你的强调色或封面（Material You），形状更圆润，使用 Material 字体与控件。
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Material 字体
+settings.appearance.m3_font_note = 文字使用 Android 应用的字体 Poppins（已内置）。关闭：使用系统字体或在“自定义主题”中选择的字体。
+settings.appearance.m3_seek = 进度条
+settings.appearance.m3_seek_note = 在 Material 3 风格的正在播放和播放栏中：播放时为波浪、暂停时变平的线条，粗条或细线。

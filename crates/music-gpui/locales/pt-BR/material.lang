@@ -3,3 +3,7 @@ settings.appearance.style = Estilo
 settings.appearance.style_note = A aparência própria do {app} ou o Material 3 como no Android: cores da sua cor de destaque ou da capa (Material You), formas mais arredondadas, tipografia e controles do Material.
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Fonte Material
+settings.appearance.m3_font_note = O texto em Poppins, a fonte do app para Android (incluída). Desativada: a fonte do sistema ou a escolhida em Personalizar tema.
+settings.appearance.m3_seek = Barra de progresso
+settings.appearance.m3_seek_note = No estilo Material 3, em Tocando agora e na barra do player: uma onda enquanto toca que fica plana na pausa, uma barra grossa ou uma linha fina.

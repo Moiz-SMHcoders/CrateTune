@@ -34,7 +34,7 @@ fn header_height(page: &PlaylistData) -> f32 {
         .description
         .as_ref()
         .is_some_and(|d| !d.trim().is_empty());
-    if described { 340. } else { 268. }
+    crate::components::items::hero_height(described, if described { 340. } else { 268. })
 }
 const FOOTER_HEIGHT: f32 = 72.;
 /// "Download all" loads at most this many more pages (100 songs each).

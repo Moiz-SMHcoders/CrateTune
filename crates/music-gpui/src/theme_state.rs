@@ -51,6 +51,7 @@ impl MusicApp {
         let mut look = Look {
             choice: settings.appearance.theme,
             style: settings.appearance.style,
+            m3_font: settings.appearance.m3_font,
             light: settings.appearance.mode.is_light(theme::system_is_light()),
             font_scale: settings.appearance.font_scale,
             custom: settings.custom_theme.clone(),
@@ -126,7 +127,17 @@ impl MusicApp {
         }
         let from = self.theme_state.shown;
         let started = Instant::now();
-        let length = Duration::from_millis(TRANSITION_MS);
+        // Material 3: a long (450 ms) colour change on the emphasized curve.
+        let (length, ease): (Duration, fn(f32) -> f32) =
+            if look.style == crate::settings::look_prefs::UiStyle::Material {
+                (
+                    crate::m3::motion::duration(crate::m3::motion::LONG1),
+                    crate::m3::motion::emphasized,
+                )
+            } else {
+                (Duration::from_millis(TRANSITION_MS), ease)
+            };
+        let length = length.max(Duration::from_millis(1));
         self.theme_state.transition = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(FRAME).await;

@@ -174,6 +174,17 @@ pub const ENTRIES: &[Entry] = &[
         "look"
     ),
     entry!(
+        "appearance.m3_font",
+        Appearance,
+        "settings.appearance.theme",
+        "settings.appearance.m3_font",
+        "settings.appearance.m3_font_note",
+        "poppins",
+        "font",
+        "material",
+        "typeface"
+    ),
+    entry!(
         "appearance.mode",
         Appearance,
         "settings.appearance.theme",
@@ -853,6 +864,18 @@ pub const ENTRIES: &[Entry] = &[
         "stacked",
         "cover",
         "layout"
+    ),
+    entry!(
+        "appearance.now_playing.m3_seek",
+        Appearance,
+        "common.now_playing",
+        "settings.appearance.m3_seek",
+        "settings.appearance.m3_seek_note",
+        "seek",
+        "progress",
+        "slider",
+        "wavy",
+        "material"
     ),
     entry!(
         "appearance.now_playing.spin",

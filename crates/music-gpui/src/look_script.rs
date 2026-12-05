@@ -7,7 +7,8 @@
 //! `@sidebar-width=260`, `@queue-width=400`, `@sidebar-hover[=off]` (as if the
 //! pointer were on the rail), `@columns=added:on|album:off|plays:on|duration:off`,
 //! `@bar-button=home:off`, `@window-controls=system|mac|windows`),
-//! `@ui-style=cratetune|material` (Appearance → Theme → Style),
+//! `@ui-style=cratetune|material` (Appearance → Theme → Style), `@m3-seek=wavy|thick|simple`,
+//! `@m3-font=on|off` (Material 3's seek bar and font),
 //! `@theme-mode=light|dark|system`, `@system-appearance=light|dark` (as if the
 //! OS switched; tests), `@theme-switcher[=off]` and `@look-status` (prints the
 //! settings, the effective look, the animation level and what the OS asks for).
@@ -129,6 +130,11 @@ impl MusicApp {
                 Some(s) => panel.update(cx, |p, cx| p.set_ui_style(s, cx)),
                 None => eprintln!("music-gpui: @ui-style wants cratetune|material"),
             },
+            "m3-seek" => match arg.and_then(crate::settings::look_prefs::M3Seek::parse) {
+                Some(s) => panel.update(cx, |p, cx| p.set_m3_seek(s, cx)),
+                None => eprintln!("music-gpui: @m3-seek wants wavy|thick|simple"),
+            },
+            "m3-font" => panel.update(cx, |p, cx| p.set_m3_font(arg != Some("off"), cx)),
             "theme-mode" => match arg.and_then(ColorMode::parse) {
                 Some(m) => panel.update(cx, |p, cx| p.set_color_mode(m, cx)),
                 None => eprintln!("music-gpui: @theme-mode wants light|dark|system"),

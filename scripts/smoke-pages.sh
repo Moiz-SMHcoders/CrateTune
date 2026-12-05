@@ -10,7 +10,8 @@
 # "Start listening together" sheet, a Friends session with the listeners chip, its
 # panel and mode picker, a reaction, the mode switch's confirmation and every mode, the
 # page and the shared queue in session, and leaving; fails unless each mode was reached.
-# Last, the main pages and settings once more in the Material 3 style, light and dark.
+# Last, the main pages and settings once more in the Material 3 style, light and dark,
+# and its Now Playing designs and mini player layouts with the bounds checks.
 #
 #   scripts/smoke-pages.sh [--binary PATH]
 #
@@ -136,6 +137,21 @@ for a in @ui-style=material @nav=home @nav=library:songs @nav=library:playlists 
   @nav=settings:playback @theme-mode=dark @ui-style=cratetune; do
   script="$script$t:$a,"; t=$((t + 2))
 done
+# The Material 3 style's player screens (`m3.rs`): every Now Playing design and mini
+# player layout with all its elements, at the smallest window, checked like above.
+script="$script$t:@ui-style=material,$t:@nav=search:daft%20punk,"; t=$((t + 3))
+script="$script$t:@play=0,"; t=$((t + 2))
+script="$script$t:@open,"; t=$((t + 2))
+for l in split centered lyrics immersive card minimal editorial queue turntable; do
+  script="$script$t:@layout=$l,$t:@np-elements=$l:all,$t:@np-bounds,"; t=$((t + 2))
+done
+script="$script$t:@np-elements-reset=all,$t:@close,$t:@mini=on,"; t=$((t + 3))
+for k in bar compact card lyrics turntable; do
+  script="$script$t:@mini-skin=$k,"; t=$((t + 3))
+  script="$script$t:@mini-elements=$k:all,"; t=$((t + 3))
+  script="$script$t:@np-bounds,"; t=$((t + 2))
+done
+script="$script$t:@mini-elements-reset=all,$t:@mini=off,$t:@ui-style=cratetune,"; t=$((t + 2))
 script="$script$t:@quit"
 limit=$((t + 60))
 
@@ -172,9 +188,9 @@ elif grep -q 'bounds .*FAIL' "$work/app.log"; then
   echo "FAIL: Now Playing / mini player parts overlap or leave the window:" >&2
   grep 'bounds .*FAIL' "$work/app.log" >&2
   status=1
-elif [ "$(grep -c 'np bounds .*: ok' "$work/app.log" || true)" != 18 ] ||
-  [ "$(grep -c 'mini bounds .*: ok' "$work/app.log" || true)" != 5 ]; then
-  echo "FAIL: expected 18 Now Playing and 5 mini player bounds checks:" >&2
+elif [ "$(grep -c 'np bounds .*: ok' "$work/app.log" || true)" != 27 ] ||
+  [ "$(grep -c 'mini bounds .*: ok' "$work/app.log" || true)" != 10 ]; then
+  echo "FAIL: expected 27 Now Playing and 10 mini player bounds checks:" >&2
   grep 'bounds ' "$work/app.log" >&2 || true
   status=1
 elif [ "$tab_lines" != 2 ]; then

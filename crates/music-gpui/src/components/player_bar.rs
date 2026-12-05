@@ -66,6 +66,49 @@ const PLAY_BUTTON: f32 = 40.;
 /// Room for the Listen together chip in a collapsed bar (initials and a count).
 const TOGETHER_CHIP: f32 = 150.;
 const TRANSPORT_WIDTH: f32 = 2. * ICON_BUTTON + 2. * SKIP_BUTTON + PLAY_BUTTON + 4. * 8.;
+/// Material 3: the bar floats inset from the window's edges (sides, top,
+/// bottom) on the high container with ArchiveTune's mini player corners (28;
+/// its `MiniPlayer` uses 32 at 70 dp, ours is 74 px tall).
+pub const M3_INSET: (f32, f32, f32) = (12., 4., 10.);
+pub const M3_CORNER: f32 = 28.;
+
+/// The floating bar's height inside its inset (Material 3).
+pub fn m3_inner_height() -> f32 {
+    BAR_HEIGHT - M3_INSET.1 - M3_INSET.2
+}
+
+/// Material 3: `bar` (drawn `BAR_HEIGHT` tall) as the floating, rounded
+/// container (put it into its slot with [`m3_slot`]).
+pub(crate) fn m3_shape(bar: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+    if !crate::m3::on() {
+        return bar;
+    }
+    bar.h(px(m3_inner_height()))
+        .border_0()
+        .rounded(px(M3_CORNER))
+        .shadow_md()
+}
+
+/// Material 3: the bar's slot with the floating container inset in it;
+/// `outside` is what shows around it.
+pub(crate) fn m3_slot(bar: impl IntoElement, outside: Hsla) -> AnyElement {
+    if !crate::m3::on() {
+        return bar.into_any_element();
+    }
+    let (side, top, bottom) = M3_INSET;
+    div()
+        .w_full()
+        .h(px(BAR_HEIGHT))
+        .flex_none()
+        .bg(outside)
+        .pl(px(side))
+        .pr(px(side))
+        .pt(px(top))
+        .pb(px(bottom))
+        .child(bar)
+        .into_any_element()
+}
+
 /// Width of the time labels beside the progress track.
 const TIME_WIDTH: f32 = 46.;
 /// Volume change per scroll line.
@@ -419,6 +462,8 @@ struct BarState {
     episode: bool,
     /// In a Listen together session (its chip keeps a place in a collapsed bar).
     together: bool,
+    /// Material 3: the seek bar's style.
+    m3_seek: crate::settings::look_prefs::M3Seek,
 }
 
 impl Render for PlayerBar {
@@ -477,9 +522,17 @@ impl Render for PlayerBar {
                     app.integrations.together.role,
                     crate::integrations::together::Role::Idle
                 ),
+                m3_seek: app.settings.read(cx).settings().now_playing.m3_seek,
             }
         }) else {
             return div().into_any_element();
+        };
+        // Material 3: the window's surface around the floating bar (none over a
+        // window material, which shows through).
+        let outside = if read_app(cx, |app, cx| app.glass(cx).is_some()).unwrap_or(false) {
+            theme.background.opacity(0.)
+        } else {
+            theme.background
         };
         let width = f32::from(window.viewport_size().width);
         let mut layout = bar_layout_with(
@@ -498,6 +551,9 @@ impl Render for PlayerBar {
         if layout.compact {
             // Collapsed: the progress is a plain line along the top.
             config.progress_style = ProgressStyle::Standard;
+        } else if crate::m3::on() && config.progress_style == ProgressStyle::Standard {
+            // Material 3: the standard track is the M3 seek bar (Wavy by default).
+            config.progress_style = state.m3_seek.style();
         }
         let edge = config.artwork_style == BarArtworkStyle::Edge;
 
@@ -540,11 +596,20 @@ impl Render for PlayerBar {
         } else {
             0.
         };
-        let look = TrackLook {
-            played: theme.slider_bar,
-            rail: theme.slider_bar.opacity(0.18),
-            thumb: theme.foreground,
-            ghost: theme.slider_bar.opacity(0.34),
+        let look = match crate::m3::Roles::get(cx) {
+            // Material 3: the primary colour, the inactive track at 22 % of it.
+            Some(r) => TrackLook {
+                played: r.primary,
+                rail: r.primary.opacity(crate::components::progress::M3_WAVE_RAIL),
+                thumb: r.primary,
+                ghost: r.primary.opacity(0.4),
+            },
+            None => TrackLook {
+                played: theme.slider_bar,
+                rail: theme.slider_bar.opacity(0.18),
+                thumb: theme.foreground,
+                ghost: theme.slider_bar.opacity(0.34),
+            },
         };
         let hover = self.progress.hover.filter(|_| !self.progress.dragging());
         let weak = cx.entity().downgrade();
@@ -778,6 +843,7 @@ impl Render for PlayerBar {
         // ---- background
         let side = layout.side;
         let level = self.progress.level();
+        let corner = if crate::m3::on() { M3_CORNER } else { 0. };
         let layers = self.background.layers(
             &mut frame,
             BackgroundLook::from_config(&config, state.playing, level),
@@ -789,12 +855,14 @@ impl Render for PlayerBar {
                     width,
                     info_end,
                     center: (info_end + PAD, info_end + PAD + layout.center),
+                    corner,
                 }
             } else {
                 BackgroundGeometry {
                     width,
                     info_end: PAD + side,
                     center: (2. * PAD + side, width - 2. * PAD - side),
+                    corner,
                 }
             },
         );
@@ -819,8 +887,9 @@ impl Render for PlayerBar {
                 edge,
                 &theme,
             )
-            .context_menu(super::bar_menu::customize_menu)
-            .into_any_element();
+            .map(m3_shape)
+            .context_menu(super::bar_menu::customize_menu);
+            let element = m3_slot(element, outside);
             return self.finish_frame(element, frame, now, window, cx);
         }
         let element = div()
@@ -876,8 +945,9 @@ impl Render for PlayerBar {
                             .child(volume_group),
                     ),
             )
-            .context_menu(super::bar_menu::customize_menu)
-            .into_any_element();
+            .map(m3_shape)
+            .context_menu(super::bar_menu::customize_menu);
+        let element = m3_slot(element, outside);
         self.finish_frame(element, frame, now, window, cx)
     }
 }
@@ -1098,7 +1168,12 @@ impl MusicApp {
                 t!("player.pick_a_song").into(),
             ),
         };
-        let art_side = if edge { BAR_HEIGHT - 1. } else { 56. };
+        let m3 = crate::m3::on();
+        let art_side = match (edge, m3) {
+            (true, true) => m3_inner_height(),
+            (true, false) => BAR_HEIGHT - 1.,
+            _ => 56.,
+        };
         let art = div()
             .size(px(art_side))
             .flex_none()
@@ -1110,8 +1185,14 @@ impl MusicApp {
             .flex()
             .items_center()
             .justify_center()
+            .when(edge && m3, |this| this.rounded_l(px(M3_CORNER)))
             .map(|this| match image {
-                Some(image) => this.child(img(image).size_full().object_fit(ObjectFit::Cover)),
+                Some(image) => this.child(
+                    img(image)
+                        .size_full()
+                        .object_fit(ObjectFit::Cover)
+                        .when(edge && m3, |i| i.rounded_l(px(M3_CORNER))),
+                ),
                 None => this.child(
                     Icon::new(Lucide::Music)
                         .size(px(if edge { 28. } else { 22. }))

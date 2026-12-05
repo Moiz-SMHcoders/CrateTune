@@ -3,3 +3,7 @@ settings.appearance.style = Stil
 settings.appearance.style_note = {app} uygulamasının kendi görünümü ya da Android’deki gibi Material 3: vurgu renginizden veya kapaktan renkler (Material You), daha yuvarlak şekiller, Material yazı ve denetimleri.
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Material yazı tipi
+settings.appearance.m3_font_note = Metin, Android uygulamasının yazı tipi Poppins ile (dahil). Kapalı: sistem yazı tipi veya Temayı özelleştir’de seçilen yazı tipi.
+settings.appearance.m3_seek = Arama çubuğu
+settings.appearance.m3_seek_note = Material 3 stilinde, Şimdi çalıyor ekranında ve oynatıcı çubuğunda: çalarken bir dalga, duraklatınca düzleşir; kalın bir çubuk veya ince bir çizgi.

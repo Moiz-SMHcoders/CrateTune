@@ -3,3 +3,7 @@ settings.appearance.style = Styl
 settings.appearance.style_note = Własny wygląd {app} albo Material 3 jak na Androidzie: kolory z koloru akcentu lub okładki (Material You), bardziej zaokrąglone kształty, typografia i kontrolki Material.
 look.ui_style.cratetune = {app}
 look.ui_style.material = Material 3
+settings.appearance.m3_font = Czcionka Material
+settings.appearance.m3_font_note = Tekst czcionką Poppins, czcionką aplikacji na Androida (dołączoną). Wyłączone: czcionka systemowa lub wybrana w Dostosuj motyw.
+settings.appearance.m3_seek = Pasek postępu
+settings.appearance.m3_seek_note = W stylu Material 3, w Teraz odtwarzane i na pasku odtwarzacza: fala podczas odtwarzania, która spłaszcza się po wstrzymaniu, gruby pasek lub cienka linia.

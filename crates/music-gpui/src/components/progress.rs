@@ -19,7 +19,8 @@ use std::sync::Arc;
 use gpui::{
     App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla,
     InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, PathBuilder, Pixels, ScrollEvent, Style, Window, fill, point, px, relative, size,
+    MouseUpEvent, PathBuilder, Pixels, ScrollEvent, Style, Styled as _, Window, fill, point, px,
+    relative, size,
 };
 use music_core::{Spectrum, Waveform};
 
@@ -29,6 +30,18 @@ use crate::settings::bar_prefs::ProgressStyle;
 /// phase by π / s, i.e. half a wavelength per second (ArchiveTune's speed).
 const WAVELENGTH: f32 = 20.0;
 const AMPLITUDE: f32 = 2.6;
+/// Material 3 (`m3.rs`), ArchiveTune's `PlayerSliderColors` / `StyledPlaybackSlider`:
+/// the inactive track's alpha of the active colour per style (Wavy 0.22, Thick
+/// 0.28, Simple 0.15 with the played part at 0.85), the thickness (Wavy 3 px
+/// flat when paused, Thick 12, Simple 3) and no thumb. The playing Wavy line is
+/// the M3 wavy progress indicator's: a 32 px wavelength, 3 px amplitude (a 6 px
+/// wave) on a 4 px stroke, 4 px gap to the inactive track, a 3 px stop dot.
+pub const M3_WAVE_RAIL: f32 = 0.22;
+const M3_THICK_RAIL: f32 = 0.28;
+const M3_SIMPLE_RAIL: f32 = 0.15;
+const M3_SIMPLE_PLAYED: f32 = 0.85;
+const M3_WAVELENGTH: f32 = 32.0;
+const M3_AMPLITUDE: f32 = 3.0;
 /// Equalizer: bar width and gap at scale 1.
 const EQ_BAR: f32 = 3.0;
 const EQ_GAP: f32 = 2.0;
@@ -332,6 +345,15 @@ pub fn paint_track(p: &TrackParams, bounds: Bounds<Pixels>, window: &mut Window)
     };
     let hover_x = p.hover.filter(|_| p.enabled).map(|h| left + width * h);
     let look = p.look;
+    if crate::m3::on()
+        && matches!(
+            p.style,
+            ProgressStyle::Thick | ProgressStyle::Simple | ProgressStyle::Wavy
+        )
+    {
+        paint_m3(p, left, width, cy, xp, frac, hover_x, window);
+        return;
+    }
     match p.style {
         ProgressStyle::Standard | ProgressStyle::Thick | ProgressStyle::Simple => {
             let (base, grow) = match p.style {
@@ -577,6 +599,180 @@ pub fn paint_track(p: &TrackParams, bounds: Bounds<Pixels>, window: &mut Window)
                     look.thumb.opacity(reveal),
                 );
             }
+        }
+    }
+}
+
+/// Material 3's circular wavy progress indicator round a round cover (ArchiveTune's
+/// `MiniPlayerArtwork`: a 52 dp ring round a 42 dp cover, `primary` on `outline`
+/// at 18 %): the played arc waves from 12 o'clock clockwise, a gap on either
+/// side of it, then the flat track. Static: it changes with the position only
+/// (no frames of its own).
+pub fn wavy_ring(side: f32, frac: f32, color: Hsla, track: Hsla) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| paint_ring(bounds, frac, color, track, window),
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size(px(side))
+}
+
+fn paint_ring(b: Bounds<Pixels>, frac: f32, color: Hsla, track: Hsla, window: &mut Window) {
+    use std::f32::consts::{FRAC_PI_2, TAU};
+    let side = f32::from(b.size.width.min(b.size.height));
+    let (cx, cy) = (
+        f32::from(b.left()) + side / 2.,
+        f32::from(b.top()) + side / 2.,
+    );
+    // ArchiveTune's ring: 4 dp stroke in a 52 dp box; ours scales with the side.
+    let stroke = (side * 0.06).clamp(2.5, 4.);
+    let amp = stroke * 0.35;
+    let r = side / 2. - stroke / 2. - amp;
+    let crests = (TAU * r / 9.).round().max(8.);
+    let frac = frac.clamp(0., 1.);
+    let gap = if frac > 0. && frac < 1. {
+        (stroke + 3.) / r
+    } else {
+        0.
+    };
+    let start = -FRAC_PI_2;
+    let end = start + TAU * frac;
+    let arc = |from: f32, to: f32, wave: f32, color: Hsla, window: &mut Window| {
+        if to - from <= 0.01 || color.a <= 0. {
+            return;
+        }
+        let at = |a: f32| {
+            let rr = r + wave * (crests * (a - start)).sin();
+            (cx + rr * a.cos(), cy + rr * a.sin())
+        };
+        let mut path = PathBuilder::stroke(px(stroke));
+        let (x, y) = at(from);
+        path.move_to(point(px(x), px(y)));
+        let steps = (((to - from) * r) / 1.5).ceil().max(2.) as usize;
+        for i in 1..=steps {
+            let (x, y) = at(from + (to - from) * i as f32 / steps as f32);
+            path.line_to(point(px(x), px(y)));
+        }
+        if let Ok(path) = path.build() {
+            window.paint_path(path, color);
+        }
+        // Round caps.
+        for a in [from, to] {
+            let (x, y) = at(a);
+            dot(window, x, y, stroke, stroke, color);
+        }
+    };
+    if frac < 1. {
+        arc(end + gap, start + TAU - gap, 0., track, window);
+    }
+    if frac > 0. {
+        arc(start, end, amp, color, window);
+    }
+}
+
+/// The Material 3 tracks (see [`M3_WAVE_RAIL`]): no thumb; the pointer's
+/// position shows as the ghost.
+#[allow(clippy::too_many_arguments)]
+fn paint_m3(
+    p: &TrackParams,
+    left: f32,
+    width: f32,
+    cy: f32,
+    xp: f32,
+    frac: f32,
+    hover_x: Option<f32>,
+    window: &mut Window,
+) {
+    let s = p.scale;
+    let look = p.look;
+    let right = left + width;
+    match p.style {
+        ProgressStyle::Thick | ProgressStyle::Simple => {
+            let thick_style = p.style == ProgressStyle::Thick;
+            let thick = if thick_style { 12. } else { 3. } * s;
+            let (played, rail) = if thick_style {
+                (
+                    look.played,
+                    look.played.opacity(look.played.a * M3_THICK_RAIL),
+                )
+            } else {
+                (
+                    look.played.opacity(look.played.a * M3_SIMPLE_PLAYED),
+                    look.played.opacity(look.played.a * M3_SIMPLE_RAIL),
+                )
+            };
+            line(window, left, right, cy, thick, rail);
+            if let Some(hx) = hover_x.filter(|&hx| hx > xp) {
+                line(window, xp - thick / 2., hx, cy, thick, look.ghost);
+            }
+            if frac > 0. {
+                line(window, left, xp.max(left + thick), cy, thick, played);
+            }
+        }
+        _ => {
+            // Wavy: 3 px and flat while paused; a 4 px stroke waving 3 px either
+            // way while playing (`amplitude` eases between the two).
+            let a = p.amplitude.clamp(0., 1.);
+            let thick = (3. + a) * s;
+            let gap = 4. * s;
+            let rail = look.played.opacity(look.played.a * M3_WAVE_RAIL);
+            let rail_start = if frac > 0. {
+                (xp + gap).min(right)
+            } else {
+                left
+            };
+            line(window, rail_start, right, cy, thick, rail);
+            if let Some(hx) = hover_x.filter(|&hx| hx > xp + gap) {
+                line(window, rail_start, hx, cy, thick, look.ghost);
+            }
+            // The stop indicator at the end.
+            let stop = 3. * s;
+            dot(
+                window,
+                right - stop / 2. - (thick - stop) / 2.,
+                cy,
+                stop,
+                stop,
+                look.played,
+            );
+            let end = xp.min(right);
+            if frac <= 0. || end - left <= thick {
+                if frac > 0. {
+                    dot(window, left + thick / 2., cy, thick, thick, look.played);
+                }
+                return;
+            }
+            let amp = M3_AMPLITUDE * s * a;
+            if amp < 0.05 {
+                line(window, left, end, cy, thick, look.played);
+                return;
+            }
+            // The wave fades in over its first wavelength from the start, as the
+            // M3 indicator's does, so it leaves the rounded start cap flat.
+            let k = std::f32::consts::TAU / (M3_WAVELENGTH * s);
+            let ramp = M3_WAVELENGTH * s * 0.5;
+            let y = |x: f32| {
+                let fade = ((x - left) / ramp).clamp(0., 1.);
+                cy + amp * fade * (k * (x - left) - p.phase).sin()
+            };
+            let (x0, x1) = (left + thick / 2., end - thick / 2.);
+            let mut path = PathBuilder::stroke(px(thick));
+            path.move_to(point(px(x0), px(y(x0))));
+            let step = 2.;
+            let mut x = x0 + step;
+            while x < x1 {
+                path.line_to(point(px(x), px(y(x))));
+                x += step;
+            }
+            path.line_to(point(px(x1), px(y(x1))));
+            if let Ok(path) = path.build() {
+                window.paint_path(path, look.played);
+            }
+            // Round caps (the stroker's are butt).
+            dot(window, x0, y(x0), thick, thick, look.played);
+            dot(window, x1, y(x1), thick, thick, look.played);
         }
     }
 }

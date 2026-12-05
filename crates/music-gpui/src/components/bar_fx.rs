@@ -352,6 +352,9 @@ pub struct BackgroundGeometry {
     pub width: f32,
     pub info_end: f32,
     pub center: (f32, f32),
+    /// The container's corner radius (Material 3's floating bar), which the
+    /// layers follow (GPUI clips to rectangles only).
+    pub corner: f32,
 }
 
 /// Strength of a dimmed (paused) background.
@@ -402,17 +405,24 @@ impl BackgroundFx {
                     Some(image) => layers.push(
                         div()
                             .absolute()
+                            .rounded(px(geo.corner))
                             .top_0()
                             .left_0()
                             .h_full()
                             .w(px(w))
                             .opacity(mix * image_alpha)
-                            .child(img(image.clone()).size_full().object_fit(ObjectFit::Cover))
+                            .child(
+                                img(image.clone())
+                                    .size_full()
+                                    .rounded(px(geo.corner))
+                                    .object_fit(ObjectFit::Cover),
+                            )
                             .into_any_element(),
                     ),
                     None => layers.push(
                         div()
                             .absolute()
+                            .rounded(px(geo.corner))
                             .top_0()
                             .left_0()
                             .h_full()
@@ -427,6 +437,7 @@ impl BackgroundFx {
                     layers.push(
                         div()
                             .absolute()
+                            .rounded(px(geo.corner))
                             .top_0()
                             .left_0()
                             .h_full()
@@ -444,6 +455,7 @@ impl BackgroundFx {
                 layers.push(
                     div()
                         .absolute()
+                        .rounded(px(geo.corner))
                         .top_0()
                         .left_0()
                         .h_full()
@@ -486,6 +498,7 @@ impl BackgroundFx {
                 layers.push(
                     div()
                         .absolute()
+                        .rounded(px(geo.corner))
                         .inset_0()
                         .opacity(look.intensity.clamp(0.1, 1.) * mix)
                         .bg(linear_gradient(
@@ -515,6 +528,7 @@ impl BackgroundFx {
                     layers.push(
                         div()
                             .absolute()
+                            .rounded(px(geo.corner))
                             .top_0()
                             .h_full()
                             .left(px(left + half * i as f32))

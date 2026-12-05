@@ -531,7 +531,13 @@ impl MusicApp {
                         h_flex()
                             .w_full()
                             .justify_center()
-                            .child(self.artwork_shaped(track, side, Some(px(10.)), frame, cx)),
+                            .child(self.artwork_shaped(
+                                track,
+                                side,
+                                Some(px(if crate::m3::on() { 16. } else { 10. })),
+                                frame,
+                                cx,
+                            )),
                         "np.art",
                     ))
                     .child(crate::np_custom::probe(

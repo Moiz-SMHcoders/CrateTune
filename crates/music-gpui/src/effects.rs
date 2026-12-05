@@ -24,6 +24,9 @@
 //! transition's length under "System" (0 = instant → Reduced; 0.5 = twice as
 //! fast; capped at 0.25–2×).
 //! `MUSIC_REDUCE_MOTION=1|0` overrides what the OS says (tests).
+//! `MUSIC_ANIMATION_SCALE=10` stretches every transition with full motion by
+//! that factor (as Android's "Animator duration scale"; checking motion frame
+//! by frame).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
@@ -70,8 +73,9 @@ impl Motion {
     pub fn adjust(self, mut spec: Spec) -> Spec {
         match self {
             Motion::Full => {
-                // The desktop's animation speed (KDE), under "System".
-                let speed = f32::from_bits(SPEED.load(Ordering::Relaxed));
+                // The desktop's animation speed (KDE), under "System"; the
+                // developer's scale.
+                let speed = f32::from_bits(SPEED.load(Ordering::Relaxed)) * animation_scale();
                 if speed != 1. {
                     spec.duration = spec.duration.mul_f32(speed);
                     spec.delay = spec.delay.mul_f32(speed);
@@ -107,6 +111,17 @@ static COLUMNS: AtomicU8 = AtomicU8::new(1 | 2);
 static OS_REDUCE: AtomicBool = AtomicBool::new(false);
 /// Factor for transition lengths with full motion (the desktop's speed under "System").
 static SPEED: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
+
+/// `MUSIC_ANIMATION_SCALE` (1 without it; 0.1–50).
+fn animation_scale() -> f32 {
+    static SCALE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *SCALE.get_or_init(|| {
+        std::env::var("MUSIC_ANIMATION_SCALE")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .map_or(1., |v| v.clamp(0.1, 50.))
+    })
+}
 
 /// The animation level in effect.
 pub fn motion() -> Motion {

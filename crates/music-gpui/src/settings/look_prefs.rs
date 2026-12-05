@@ -44,6 +44,32 @@ choice_enum! {
 }
 
 choice_enum! {
+    /// Material 3: the seek bar of Now Playing and the player bar, as
+    /// ArchiveTune's slider styles (`components/progress.rs`).
+    M3Seek {
+        /// A wave while playing, a flat 3 px line when paused.
+        #[default]
+        Wavy = "wavy" => "bar.style.wavy",
+        /// A 12 px bar.
+        Thick = "thick" => "bar.style.thick",
+        /// A 3 px line.
+        Simple = "simple" => "bar.style.simple",
+    }
+}
+
+impl M3Seek {
+    /// The progress style that draws it.
+    pub fn style(self) -> super::bar_prefs::ProgressStyle {
+        use super::bar_prefs::ProgressStyle;
+        match self {
+            M3Seek::Wavy => ProgressStyle::Wavy,
+            M3Seek::Thick => ProgressStyle::Thick,
+            M3Seek::Simple => ProgressStyle::Simple,
+        }
+    }
+}
+
+choice_enum! {
     /// The animations switch.
     MotionPref {
         /// Full, or Reduced when the OS asks for reduced motion.
