@@ -5,15 +5,19 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+* **Syncing works exactly like ArchiveTune.** The whole library syncs when CrateTune
+  starts, after you sign in and after you switch account; your liked songs whenever you
+  open the Liked tab; and with **Sync now**. There are no more syncs every 45 minutes or
+  on returning to the window, and playing a song no longer asks YouTube for its like.
+  A sync only ever adds likes, so songs never lose their heart because YouTube's Liked
+  list names another version of them; likes YouTube doesn't list are removed only when
+  you switch account. Library songs follow YouTube Music too (a song leaving the library
+  keeps its like), and a playlist YouTube answers as empty keeps its songs.
+
 ### Fixed
 
-* **Likes match YouTube Music.** A song you liked as its music video (or the other way
-  round) shows as liked on YouTube Music under both versions, but YouTube's Liked list
-  names only one of them. Syncing used to un-like the other version, so songs in a
-  playlist such as your Recap showed an empty heart although YouTube Music shows them
-  liked. Now a sync asks YouTube about each like before removing it, the account's
-  playlists bring the likes their rows show, and opening a playlist while signed in
-  updates the hearts from that page.
 * **Playlists appear sooner after signing in.** The first sync lists your YouTube Music
   playlists right away (their songs follow), instead of after every song, album and
   playlist has arrived, which took minutes on a big library. The sidebar and Library

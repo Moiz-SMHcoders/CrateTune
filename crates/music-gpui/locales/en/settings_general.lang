@@ -32,7 +32,7 @@ settings.account.sync_row = Sync your YouTube Music library
 settings.account.sync_row_desc = Liked songs, library songs, saved albums, subscriptions, playlists.
 # Switch row (on by default).
 settings.account.auto_sync = Sync with YouTube Music automatically
-settings.account.auto_sync_desc = At start, every 45 minutes and when you come back after a while: your liked songs, and the whole library every 6 hours. A song you play also takes its like or dislike from YouTube Music.
+settings.account.auto_sync_desc = When the app starts, after signing in or switching account: the whole library; your liked songs whenever you open the Liked tab.
 settings.account.skip_disliked = Skip songs you dislike
 settings.account.skip_disliked_desc = Disliking the playing song moves on to the next one. Disliked songs are left out of radio and autoplay either way.
 settings.account.accounts_group = Accounts

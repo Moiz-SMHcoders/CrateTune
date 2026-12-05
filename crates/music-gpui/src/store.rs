@@ -127,17 +127,6 @@ pub(crate) fn set_rating_flags(liked: HashSet<String>, disliked: HashSet<String>
     });
 }
 
-/// The local rating the flags show.
-pub(crate) fn rating_flag(video_id: &str) -> Rating {
-    if is_liked(video_id) {
-        Rating::Like
-    } else if is_disliked(video_id) {
-        Rating::Dislike
-    } else {
-        Rating::Indifferent
-    }
-}
-
 // ---- state --------------------------------------------------------------------------------
 
 /// A local-folder scan.
@@ -522,7 +511,6 @@ impl MusicApp {
         }
         for t in &tracks {
             set_liked_flag(&t.video_id, like);
-            self.store.account.yt.rated_here(&t.video_id);
         }
         self.liked_downloads(&tracks, like, window, cx);
         let message = match (tracks.as_slice(), like) {
@@ -562,7 +550,6 @@ impl MusicApp {
             self.liked_downloads(std::slice::from_ref(&track), false, window, cx);
         }
         set_rating_flag(&track.video_id, rating);
-        self.store.account.yt.rated_here(&track.video_id);
         let message = if dislike {
             t!("store.toast.disliked_one", title = track.title)
         } else {
@@ -606,7 +593,6 @@ impl MusicApp {
         }
         for t in &tracks {
             set_rating_flag(&t.video_id, Rating::Dislike);
-            self.store.account.yt.rated_here(&t.video_id);
         }
         let skip = self.store.prefs.skip_disliked
             && self
@@ -1149,8 +1135,6 @@ impl MusicApp {
                     last_tick: now,
                     recorded: false,
                 });
-                // Liked on the phone? (`youtube_sync.rs`)
-                self.check_like_on_play(track, cx);
             }
             return;
         }

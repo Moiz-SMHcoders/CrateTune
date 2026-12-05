@@ -238,7 +238,6 @@ impl MusicApp {
         };
         let continuation = self.radio.continuation.clone();
         let (client, filter) = (self.innertube.clone(), self.content_filter);
-        let asked_at = std::time::Instant::now();
         self.radio.task = Some(cx.spawn(async move |this, cx| {
             let result = off_thread(move || match &continuation {
                 Some(c) => client.next_continuation(&target, c),
@@ -248,12 +247,7 @@ impl MusicApp {
             this.update(cx, |this, cx| {
                 this.radio.task = None;
                 match result {
-                    Ok(queue) => {
-                        // Signed in, the response carries the seed's like (and maybe
-                        // the rows'): no separate request for them.
-                        this.note_queue_ratings(&queue, asked_at, cx);
-                        this.on_radio_batch(queue, replace, filter, cx)
-                    }
+                    Ok(queue) => this.on_radio_batch(queue, replace, filter, cx),
                     Err(e) => {
                         eprintln!("music-gpui: radio: {e}");
                         if replace {

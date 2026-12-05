@@ -1227,24 +1227,21 @@ cards, grids and menus are this app's own (hover effects and play buttons includ
   `music_core::library::ratings`). ArchiveTune runs `SyncUtils.performFullSync` when the
   app starts signed in, after sign-in and on an account switch (authoritative there), and
   `syncLikedSongs` when the Liked page opens, all gated by `YtmSyncKey` (default on); it
-  has no dislike and never reads YouTube's `likeStatus`. CrateTune matches those
-  triggers and adds: a sync every 45 min while running and when the window comes back
-  after 30 min; automatic syncs are **liked songs only** (`VLLM` + continuations) unless
-  the last full sync is 6 h old; none at start if the last sync is under 10 min old, a
-  failed attempt waits like a sync. Sign-in, switch and **Sync now** always run a full,
-  authoritative sync. One sync at a time (`SyncSchedule`): a request made meanwhile waits
-  and runs after, unless the finished one covered it. Settings → Account → **Sync with
-  YouTube Music automatically** (`library.auto_sync`, default on) turns the automatic
-  ones off. YouTube stays the source of truth for likes, with guards: local files and
-  ratings still queued keep their state, and an automatic sync with an empty or truncated
-  (60+ pages) list unlikes nothing. **Per-song likes**: 3 s into a song (signed in, sync
-  on, not asked in the last 30 min) its `next` response's like button
-  (`playerOverlays…likeButtonRenderer.likeStatus`, `InnerTube::like_status`) sets the
-  local like / dislike; a radio started from the song carries it already
-  (`WatchQueue::ratings`, also the rows' menu buttons) so no second request goes out.
-  "Neither" is only believed when the response's `responseContext` says `logged_in=1`
-  (an expired session would otherwise unlike every song played); a like or dislike is
-  always. **Dislike** (track menus, Now Playing's Split layout beside the heart, an
+  has no dislike and never reads YouTube's `likeStatus`. CrateTune does exactly the same
+  (no timers, no focus syncs, no per-song like checks): start / sign-in / **Sync now** run
+  a full sync, an account switch a full *authoritative* one, the Liked tab (opened, or its
+  **Sync now**) the liked songs. Likes are only added (timed between their neighbours,
+  `reconcileLikedSongTimestamps`); local likes `LM` doesn't list go only on an
+  authoritative sync. Library songs (`FEmusic_liked_videos`, leaving the library keeps a
+  like), albums, subscriptions and playlists follow YouTube's lists except when a list is
+  empty (then only an authoritative sync removes); a playlist answered empty keeps its
+  songs. The playlists' names are saved before any songs, so they show at once. One sync
+  at a time (`SyncSchedule`): a request made meanwhile waits and runs after, unless the
+  finished one covered it. Settings → Account → **Sync with YouTube Music automatically**
+  (`library.auto_sync`, default on; ArchiveTune's `YtmSyncKey`) turns off all but **Sync
+  now**. Local files and ratings still queued keep their state. A library browse YouTube
+  answers as signed out is an error, never an empty library.
+  **Dislike** (track menus, Now Playing's Split layout beside the heart, an
   optional player-bar item off by default): `like/dislike`, `song.disliked_at` (schema
   v2, additive), unlikes, skips the playing song ("Skip songs you dislike", default on,
   as YouTube Music does), and disliked songs are left out of radio / autoplay batches;
@@ -1253,10 +1250,7 @@ cards, grids and menus are this app's own (hover effects and play buttons includ
   20 failures); it is sent every 5 min and before each sync, cleared on sign-out /
   account switch. The Liked tab shows "Synced with YouTube Music 5 min ago" and a
   **Sync now** button (liked songs only). **Not verified against a real account**: all of
-  this ran against fixtures (`authed/next_liked.json` is hand-built from the recorded
-  `next.json`) and loopback fakes only; in particular whether WEB_REMIX `next` carries
-  `logged_in` (if not, songs liked elsewhere still turn liked on play, but "unliked
-  elsewhere" waits for the next sync) and whether queue rows carry like buttons.
+  this ran against fixtures and loopback fakes only.
 * **Privacy**: pause / clear listen history, pause / clear search history (submitted searches
   are stored via `record_search`). **Storage**: file locations, play-cache limit (128 MB–8 GB),
   usage and clear, optional "cache played songs", artwork kept in memory (16–192 MB), download folder + usage, **backup export /
