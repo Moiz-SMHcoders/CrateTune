@@ -314,8 +314,8 @@ impl MusicApp {
         // Material 3 with reduced motion: no slide, a cross-fade.
         let fading = m3 && !crate::m3::motion::moves();
         let column = self.panels.column.get_or_insert_with(|| Tween::new(target));
-        if dragging || fading {
-            // Follows the pointer as it is.
+        if dragging || (fading && column.value(now) != target) {
+            // Follows the pointer as it is (reduced motion: changes at once).
             *column = Tween::new(target);
         } else {
             let spec = if target > rail_width() {
@@ -327,15 +327,14 @@ impl MusicApp {
         }
         let width = frame.get(column);
         let sliding = (width - target).abs() > 0.5;
-        let fade = {
-            let full_now = if mode == SidebarMode::Full { 1. } else { 0. };
+        let full_now = if mode == SidebarMode::Full { 1. } else { 0. };
+        let fade = if fading {
             let fade = self.panels.fade.get_or_insert_with(|| Tween::new(full_now));
-            if fading {
-                fade.animate_to(full_now, fade_spec(), now);
-            } else {
-                *fade = Tween::new(full_now);
-            }
+            fade.animate_to(full_now, fade_spec(), now);
             frame.get(fade)
+        } else {
+            self.panels.fade = None;
+            full_now
         };
         // Material 3: the active entry's indicator grows / fades in when the
         // selection moves.
