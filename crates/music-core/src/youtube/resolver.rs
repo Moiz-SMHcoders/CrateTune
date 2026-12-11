@@ -21,7 +21,7 @@
 //! identities, order and player hints without an app update. `MUSIC_TRACE=1`
 //! prints which client served each song.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -49,6 +49,12 @@ use crate::{Error, Result};
 pub(crate) const WEB_CHUNK_BYTES: u64 = 10 * 1024 * 1024;
 /// A forced check for new player fixes (after failures) at most this often.
 const FORCED_FIXES_CHECK: Duration = Duration::from_secs(15 * 60);
+/// How long a client whose stream googlevideo refused is skipped for that
+/// video (ArchiveTune does the same): a refusal mid-song says the route gives
+/// that song a preview or nothing, not that the URL expired.
+const REJECTED_FOR: Duration = Duration::from_secs(10 * 60);
+/// A refreshed URL with at least this long to live was refused, not expired.
+const NOT_EXPIRING: Duration = Duration::from_secs(2 * 60);
 
 /// Called with the resolver's status whenever it changes (see [`WebResolver::set_status_hook`]).
 pub type StatusHook = Arc<dyn Fn(&ResolverStatus) + Send + Sync>;
@@ -74,6 +80,8 @@ struct Inner {
     /// Resolved URLs for upcoming tracks ([`StreamResolver::prefetch_track`]).
     cache: ResolvedCache,
     prefetching: Mutex<HashSet<(String, Quality)>>,
+    /// (video, client) pairs whose stream googlevideo refused, and when.
+    rejected: Mutex<HashMap<(String, WebClient), Instant>>,
     /// (client of the last full stream, whether the last song got a preview).
     last: Mutex<(Option<WebClient>, bool)>,
     hook: RwLock<Option<StatusHook>>,
@@ -115,6 +123,7 @@ impl WebResolver {
                 fixes_forced_at: Mutex::new(None),
                 cache: ResolvedCache::default(),
                 prefetching: Mutex::default(),
+                rejected: Mutex::default(),
                 last: Mutex::new((None, false)),
                 hook: RwLock::new(None),
                 reported: Mutex::new(None),
@@ -404,6 +413,13 @@ impl Inner {
                 ));
                 continue;
             }
+            if i < last_index && self.was_rejected(video_id, client, now) {
+                trace(format_args!(
+                    "{video_id}: {} skipped (its stream was refused)",
+                    client.label()
+                ));
+                continue;
+            }
             match self.resolve_client(client, video_id, want, preview) {
                 Ok(stream) if !audio => {
                     let ms = now.elapsed().as_millis();
@@ -614,6 +630,41 @@ impl Inner {
         }
     }
 
+    /// googlevideo refused `client`'s stream of `video_id`: skip that client
+    /// for the video a while, and count it against the client's breaker.
+    fn reject(&self, video_id: &str, client: WebClient) {
+        let now = Instant::now();
+        {
+            let mut map = self.rejected.lock().unwrap_or_else(PoisonError::into_inner);
+            map.retain(|_, at| now.saturating_duration_since(*at) < REJECTED_FOR);
+            map.insert((video_id.to_owned(), client), now);
+        }
+        log::warn!(
+            "youtube: {} stream of {video_id} refused; trying the next client",
+            client.label()
+        );
+        if self
+            .breakers
+            .record_failure(client, "googlevideo refused the stream", now)
+        {
+            log::warn!(
+                "youtube: {} failed {} times in a row; skipping it for {} min",
+                client.label(),
+                super::breaker::FAILURES_BEFORE_TRIP,
+                super::breaker::COOLDOWN.as_secs() / 60
+            );
+        }
+        self.report();
+    }
+
+    fn was_rejected(&self, video_id: &str, client: WebClient, now: Instant) -> bool {
+        self.rejected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&(video_id.to_owned(), client))
+            .is_some_and(|at| now.saturating_duration_since(*at) < REJECTED_FOR)
+    }
+
     /// The visionOS `player` response for `video_id` (status OK), earning a
     /// visitor id first if YouTube asks for one.
     fn vision_player(&self, video_id: &str) -> Result<Value> {
@@ -663,7 +714,7 @@ impl Inner {
         // googlevideo now and then refuses a URL `player` just handed out; found
         // here, the chain moves on (in the player, the song would just fail).
         // The connection is the one the first range then reuses.
-        probe(&url, user_agent)?;
+        probe(&url, user_agent, format.content_length)?;
         let mut source = StreamSource::youtube(format.itag);
         source.variant = Some(WebClient::VisionOs.label().to_owned());
         log::info!(
@@ -1006,7 +1057,9 @@ impl StreamResolver for WebResolver {
         quality: Quality,
         stale: &ResolvedStream,
     ) -> Result<ResolvedStream> {
-        let _ = stale;
+        if let Some(client) = refused_client(stale) {
+            self.inner.reject(&track.video_id, client);
+        }
         self.inner
             .resolve_chain(&track.video_id, Want::Audio(quality), true)
     }
@@ -1127,11 +1180,15 @@ fn n_solution_ok(challenge: &str, solved: &str) -> bool {
 }
 
 /// Asks googlevideo for the first byte of `url`.
-fn probe(url: &str, user_agent: &str) -> Result<()> {
+/// One byte of `url`: the last one when the size is known, so a URL that
+/// serves only a preview (googlevideo cuts some clients' songs off after about
+/// a minute while byte 0 still works) is refused here and the chain moves on.
+fn probe(url: &str, user_agent: &str, content_length: Option<u64>) -> Result<()> {
+    let at = content_length.filter(|&n| n > 0).map_or(0, |n| n - 1);
     let resp = agent()
         .get(url)
         .header("User-Agent", user_agent)
-        .header("Range", "bytes=0-0")
+        .header("Range", format!("bytes={at}-{at}"))
         .config()
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(10)))
@@ -1143,6 +1200,17 @@ fn probe(url: &str, user_agent: &str) -> Result<()> {
             "the stream answered HTTP {code}"
         ))),
     }
+}
+
+/// The client whose stream `stale` is, if it is being re-resolved because
+/// googlevideo refused it rather than because it is about to expire.
+fn refused_client(stale: &ResolvedStream) -> Option<WebClient> {
+    let source = stale.source.as_ref()?;
+    if source.kind != crate::stream::SourceKind::YouTube || stale.expires_within(NOT_EXPIRING) {
+        return None;
+    }
+    let label = source.variant.as_deref()?;
+    WebClient::ALL.into_iter().find(|c| c.label() == label)
 }
 
 /// The playability status and reason of a `player` response.
@@ -1802,6 +1870,60 @@ mod tests {
         r.resolve("x").unwrap();
         assert_eq!(calls.lock().unwrap()[1], WebClient::VisionOs);
         assert_eq!(r.status().fixes_serial, None);
+    }
+
+    #[test]
+    fn a_refused_stream_moves_that_song_to_the_next_client() {
+        let (r, calls) = chain(vec![WebClient::VisionOs, WebClient::Tv], |c, id| {
+            let mut s = full(&format!("https://{id}/{}", c.label()));
+            let mut source = StreamSource::youtube(251);
+            source.variant = Some(c.label().to_owned());
+            s.source = Some(source);
+            Ok(s)
+        });
+        let track = crate::Track {
+            video_id: "song".into(),
+            ..Default::default()
+        };
+        let first = r.resolve_track(&track, Quality::High).unwrap();
+        assert_eq!(first.url, "https://song/visionOS");
+        // googlevideo refused it (no expiry near): the next client, and not
+        // visionOS again for this song.
+        let fresh = r.refresh_track(&track, Quality::High, &first).unwrap();
+        assert_eq!(fresh.url, "https://song/TV");
+        assert_eq!(
+            r.resolve_track(&track, Quality::High).unwrap().url,
+            "https://song/TV"
+        );
+        // Other songs still start with visionOS.
+        assert_eq!(r.resolve("other").unwrap().url, "https://other/visionOS");
+        assert_eq!(
+            *calls.lock().unwrap(),
+            [
+                WebClient::VisionOs,
+                WebClient::Tv,
+                WebClient::Tv,
+                WebClient::VisionOs
+            ]
+        );
+        // A stream refreshed because it is about to expire is not a refusal.
+        let mut expiring = first.clone();
+        let soon = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            + 10;
+        expiring.url = format!("https://other/visionOS?expire={soon}");
+        r.refresh_track(
+            &crate::Track {
+                video_id: "other".into(),
+                ..Default::default()
+            },
+            Quality::High,
+            &expiring,
+        )
+        .unwrap();
+        assert_eq!(r.resolve("other").unwrap().url, "https://other/visionOS");
     }
 
     #[test]

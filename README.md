@@ -449,8 +449,10 @@ first (`WebClient::automatic`), each behind a circuit breaker. What googlevideo 
   one in `responseContext.visitorData`. That one is adopted, kept in
   `<config>/cache/youtube/visionos-visitor.txt`, and earned during `prewarm`. The URLs are
   served at full speed in ranges (a 10 MiB range: the whole song in ~0.4 s), but one plain GET
-  is throttled (~100 s for 3 MB). The first byte is probed before the URL is handed out
-  (googlevideo sometimes refuses a fresh one), so a refusal moves on to the next client.
+  is throttled (~100 s for 3 MB). The **last** byte is probed before the URL is handed out, so
+  a refusal moves on to the next client: googlevideo sometimes refuses a fresh URL, and since
+  10 Dec 2026 it cuts the visionOS URLs of **songs** (not music videos) off after ~66 s
+  (~1.07 MB; byte 0 still works, the whole-song range answers 403).
 * **TV client** (`WebClient::Tv`, Samsung Tizen `TVHTML5`): the player request carries the
   visitor id from a watch page (`X-Goog-Visitor-Id`) and the player script's
   `signatureTimestamp`; the URL's `n` parameter and signature are transformed with that
@@ -482,6 +484,11 @@ Robustness (`youtube::breaker`, `fixes`, `prefetch`):
   failing clients and the player fixes in use (Settings → Playback → *Stream route*).
   `MUSIC_TRACE=1` prints `music-core: youtube <id>: visionOS in 412 ms` (or `… skipped` /
   `… failed after …`) for every resolve.
+* **A refused stream moves that song to the next client** (as ArchiveTune does): when the
+  downloader re-resolves a URL googlevideo refused (403/410 from the first byte, or mid-song
+  long before its `expire`), `WebResolver::refresh_track` skips that URL's client for that
+  video for 10 min and counts it against the client's breaker. A URL renewed because it is
+  about to expire isn't counted.
 * **Self-heal on a failed solve** (after Limusic): a solver error, a missing or unchanged `n`,
   or the solver's `enhanced_except_…` marker drops the player from the solver's cache (memory
   and disk) and the session's (`sts`). The watch page and `player.js` are then fetched and
@@ -504,8 +511,10 @@ Robustness (`youtube::breaker`, `fixes`, `prefetch`):
 Pieces:
 
 * `youtube::jsc` — the JavaScript challenges solved by yt-dlp's solver
-  ([yt-dlp/ejs](https://github.com/yt-dlp/ejs) 0.8.0, public domain; bundles meriyah (ISC)
-  and astring (MIT); vendored in `crates/music-core/js/ejs/`) in the embedded QuickJS. The
+  ([yt-dlp/ejs](https://github.com/yt-dlp/ejs) 0.9.0, public domain; bundles meriyah (ISC)
+  and astring (MIT); vendored in `crates/music-core/js/ejs/`) in the embedded QuickJS, loaded
+  as ejs's own QuickJS harness does (a `require` shim for the two libraries, a
+  `structuredClone` polyfill, `jsc.default(...)`). The
   player script is preprocessed once (a few seconds) and cached per player id in
   `<config>/cache/youtube/`.
 * `youtube::potoken` — BotGuard attestation, ported from ArchiveTune: the challenge from

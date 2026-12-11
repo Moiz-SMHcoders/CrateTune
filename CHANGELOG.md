@@ -5,6 +5,17 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+* **Songs play again.** Since 10 December YouTube cuts songs (not music videos) off after
+  about a minute for the visionOS route, which CrateTune tries first, so every song failed
+  with "HTTP 403 at byte 0". CrateTune now checks a stream's last byte before playing it
+  and, when YouTube refuses a stream anyway, switches that song to the next route for ten
+  minutes instead of giving up (as ArchiveTune does).
+* **The fallback routes work again.** The TV, TV Simply and Web routes failed since
+  24 November with "challenge solver: Error: not a function" on YouTube's newer player
+  scripts. The bundled solver is now yt-dlp's ejs 0.9.0.
+
 ## [0.3.8] — 2026-12-05
 
 A Material 3 style that makes the app look and move like ArchiveTune, and syncing with

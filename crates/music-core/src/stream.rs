@@ -449,7 +449,7 @@ impl ResolvedStream {
     }
 
     /// Expires within `margin` (or already did).
-    fn expires_within(&self, margin: Duration) -> bool {
+    pub(crate) fn expires_within(&self, margin: Duration) -> bool {
         self.expires_at()
             .is_some_and(|at| SystemTime::now() + margin >= at)
     }
@@ -682,6 +682,22 @@ impl Downloader {
                     early_retries += 1;
                     log::info!("stream not accepted yet; retrying ({early_retries})");
                     std::thread::sleep(Duration::from_millis(1500));
+                }
+                // Still refused from the first byte: the URL won't work (a
+                // client whose songs googlevideo now cuts to a preview); the
+                // resolver moves on to another client.
+                Err(ChunkError::Status(code @ (403 | 410)))
+                    if start == 0 && self.refresh.is_some() =>
+                {
+                    match self.refreshed() {
+                        Some(stream) => {
+                            log::info!("stream URL refused ({code}) at byte 0; re-resolved");
+                            if !self.replace(stream) {
+                                return BufferEnd::Cancelled;
+                            }
+                        }
+                        None => return BufferEnd::Failed(format!("HTTP {code} at byte 0")),
+                    }
                 }
                 Err(ChunkError::Status(code @ (403 | 410))) if start > 0 => {
                     let expired = self
@@ -1088,6 +1104,51 @@ mod tests {
             .map(|r| r.0.clone())
             .collect();
         assert_eq!(paths, ["/old", "/old", "/old", "/new", "/new"]);
+    }
+
+    #[test]
+    fn url_refused_from_the_first_byte_is_re_resolved() {
+        let bytes = data(10_000);
+        let served = bytes.clone();
+        // googlevideo refuses the whole first range (a preview-only URL asked
+        // for more than its preview).
+        let server = TestServer::start(move |path, start, end| {
+            if path.starts_with("/refused") {
+                Reply::Status(403)
+            } else {
+                range_of(&served, start, end)
+            }
+        });
+        let base = server.base.clone();
+        let calls = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counter = calls.clone();
+        let refresh: Refresh = Box::new(move |_| {
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(stream(format!("{base}/other-client"), 10_000))
+        });
+        let buffer = run(
+            stream(format!("{}/refused", server.base), bytes.len()),
+            3000,
+            Some(refresh),
+        );
+        assert_eq!(buffer.end(), Some(BufferEnd::Complete));
+        assert_eq!(buffer.to_vec(), &*bytes);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn url_refused_from_the_first_byte_fails_when_re_resolving_fails() {
+        let server = TestServer::start(|_, _, _| Reply::Status(403));
+        let refresh: Refresh = Box::new(|_| Err(Error::Unplayable("nothing left".into())));
+        let buffer = run(
+            stream(format!("{}/refused", server.base), 10_000),
+            3000,
+            Some(refresh),
+        );
+        assert_eq!(
+            buffer.end(),
+            Some(BufferEnd::Failed("HTTP 403 at byte 0".into()))
+        );
     }
 
     #[test]
