@@ -5,6 +5,11 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.9] — 2026-12-11
+
+Songs play again. YouTube changed how it serves songs on 10 December, and every song
+failed to start; this release works around it the way ArchiveTune does.
+
 ### Fixed
 
 * **Songs play again.** Since 10 December YouTube cuts songs (not music videos) off after
