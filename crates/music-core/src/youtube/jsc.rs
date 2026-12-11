@@ -26,7 +26,18 @@ use crate::{Error, Result};
 const LIB_JS: &str = include_str!("../../js/ejs/lib.min.js");
 const CORE_JS: &str = include_str!("../../js/ejs/core.min.js");
 /// Version of the vendored solver; part of the on-disk cache key.
-pub(crate) const SOLVER_VERSION: &str = "ejs-0.8.0";
+pub(crate) const SOLVER_VERSION: &str = "ejs-0.9.0";
+/// Between the two bundles: what the core expects from its host.
+const SHIM_JS: &str = r#"
+function require(name) {
+  const found = (lib?.lib ?? lib)[name];
+  if (!found) throw new Error(`missing library: ${name}`);
+  return found;
+}
+if (typeof structuredClone !== "function") {
+  globalThis.structuredClone = (x) => JSON.parse(JSON.stringify(x));
+}
+"#;
 
 /// Parsing a ~3 MB player script with meriyah needs room.
 const MEMORY_LIMIT: usize = 768 * 1024 * 1024;
@@ -383,7 +394,10 @@ fn new_engine() -> Result<Engine> {
     runtime.set_max_stack_size(JS_STACK);
     let context = Context::full(&runtime).map_err(|_| fail("context"))?;
     context.with(|ctx| -> Result<()> {
-        let source = format!("{LIB_JS}\nObject.assign(globalThis, lib);\n{CORE_JS}\n;void 0;");
+        // Loaded the way ejs's own QuickJS harness (`qjs.py`) does: the core
+        // `require`s meriyah and astring from the lib bundle, and QuickJS has
+        // no structuredClone.
+        let source = format!("{LIB_JS}\n{SHIM_JS}\n{CORE_JS}\n;void 0;");
         ctx.eval_with_options::<(), _>(source, eval_options("ejs.js"))
             .catch(&ctx)
             .map_err(|e| fail(&format!("loading the solver: {e}")))
@@ -456,7 +470,7 @@ fn solve_job(
             .set("__jscInput", input)
             .map_err(|e| Error::Audio(format!("challenge solver: {e}")))?;
         ctx.eval_with_options::<String, _>(
-            "JSON.stringify(jsc(JSON.parse(globalThis.__jscInput)))",
+            "JSON.stringify(jsc.default(JSON.parse(globalThis.__jscInput)))",
             eval_options("solve.js"),
         )
         .catch(&ctx)

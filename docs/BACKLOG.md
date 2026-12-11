@@ -729,7 +729,7 @@ round](../README.md#now-playing-round-cpu-designs-lyrics-cards). · Size: large 
 
 **T4. YouTube stream access is fragile**
 Full streams depend on YouTube's current client behaviour (visionOS, TV, TV Simply + PoToken,
-web + PoToken, and the `n`/signature solver from yt-dlp/ejs 0.8.0). Now a broken
+web + PoToken, and the `n`/signature solver from yt-dlp/ejs, 0.9.0 since Dec 2026). Now a broken
 route costs at most three songs before the circuit breaker skips it. A failed solve refetches
 `player.js` once, and the signed player fixes (`packaging/player-fixes.json`) can change client
 versions, order and player pins without a release. A change that needs code (a new request

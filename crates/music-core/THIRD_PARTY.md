@@ -205,7 +205,7 @@ MIT), `url` (MIT OR Apache-2.0), `sha2` (MIT OR Apache-2.0), `icu_normalizer` (U
 
 | music-core file | Source | Notes |
 |---|---|---|
-| `js/ejs/lib.min.js`, `js/ejs/core.min.js` | [yt-dlp/ejs](https://github.com/yt-dlp/ejs) 0.8.0 (as shipped in the `yt-dlp-ejs` package) | Unmodified. The Unlicense (public domain), see `js/ejs/LICENSE`; `lib.min.js` bundles meriyah (ISC, © KFlash and others) and astring (MIT, © David Bonnet), whose license texts are kept in its header comment. |
+| `js/ejs/lib.min.js`, `js/ejs/core.min.js` | [yt-dlp/ejs](https://github.com/yt-dlp/ejs) 0.9.0 (the release assets `yt.solver.lib.min.js` and `yt.solver.core.min.js`) | Unmodified. The Unlicense (public domain), see `js/ejs/LICENSE`; `lib.min.js` bundles meriyah (ISC, © KFlash and others) and astring (MIT, © David Bonnet), whose license texts are kept in its header comment. |
 | `assets/po_token.html` | ArchiveTune `app/src/main/assets/po_token.html` | Unmodified BotGuard client page (GPL-3.0, © Rukamori and ArchiveTune contributors). |
 | `src/youtube/potoken.rs` | ArchiveTune `app/.../utils/potoken/{BotGuardTokenGenerator.kt, ChallengeParser.kt}` | Same flow and page parsing; blocking `ureq`; the browser part behind the `BotGuardVm` trait; a Safari identity matching the WebKit engine it runs in. |
 | `src/youtube/webkit.rs` | ArchiveTune `BotGuardTokenGenerator.kt` (WebView engine) | A hidden WKWebView (`callAsyncJavaScript`) instead of Android's WebView + JS bridge. |
